@@ -2,7 +2,7 @@
 
 **Install the app: https://fourier18.github.io/store-inventory/**
 
-Version: Test 016
+Version: Test 017
 
 A phone app for walking through a store once and building a digital archive of every item: photo, category, condition, location, notes and a printed SKU label. It works offline and keeps all data on the phone. No account needed.
 
@@ -24,6 +24,7 @@ To use it without installing: https://fourier18.github.io/store-inventory/app.ht
 Plans for future builds are in the [dev log](DEVLOG.md).
 
 ## Changelog
+- **Test 017**: The home screen button "Send today's work" now says **Send inventory list**, with the list's name in smaller print under it, such as 2026-11-30-01. The name is the date the list was started plus a two-digit number that goes up by one for each new list on that phone. The screen it opens is also called Send inventory list and shows the same name. The report page, the spreadsheet and the PDF all get that name (2026-11-30-01.html, 2026-11-30-01.csv, 2026-11-30-01.pdf), and the report page's heading reads "Inventory list 2026-11-30-01". The "Send today's report" button is now **Send as a report page**.
 - **Test 016**: In Settings, the theme button that said "Store green (follows the phone)" now says **Store green**, with "(follows the phone's light/dark mode)" in smaller print under it, and it's last in the theme list. It's still the theme a new install starts with.
 - **Test 015**: New **Save or send as PDF** button, both on the Send today's work screen and on the report page. It opens the phone's print screen with a clean printable copy: each item with up to 4 smaller photos, its label, and all its details, with no search bar or buttons. Pick **Save as PDF** there, then share the saved file from the phone's Files app, Drive or email. On the report page the PDF holds the items showing at that moment, so a search or filter narrows it. The report page itself is unchanged and still carries the full data for the master inventory. Printing tags works as before.
 - **Test 014**: New **Report a problem or idea** button at the top of Settings (the gear). Pick "Something is wrong" or "An idea or request", type or talk the message, and tap Send. It goes straight to Joshua's email through Web3Forms, with no email account needed on the phone. The app version, phone type and screen size go with it. Without internet the report waits on the phone and sends by itself once it's back online.
@@ -48,6 +49,6 @@ Plans for future builds are in the [dev log](DEVLOG.md).
 - `sw.js`: service worker that keeps the app's files on the phone for offline use
 
 ## Data
-Items are stored in the phone's IndexedDB (one record per item, photos compressed to about 1280 px JPEG). Nothing leaves the phone unless you use **Send today's work**, which shares a CSV through the share sheet or saves a JSON file with photos to Downloads.
+Items are stored in the phone's IndexedDB (one record per item, photos compressed to about 1280 px JPEG). Nothing leaves the phone unless you use **Send inventory list**, which shares a report page (photos and details), a spreadsheet (CSV) or a PDF through the share sheet. Each list is named by the date it was started plus a short running number, e.g. `2026-11-30-01`.
 
 Each item has a hidden permanent ID (ULID, which encodes the creation time) and a regenerable SKU label: `CATEGORY-SUBCATEGORY-ORIGIN-WORKER-NUMBER`, e.g. `MED-REC-BB-D-0001`.

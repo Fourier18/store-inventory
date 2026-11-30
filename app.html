@@ -291,7 +291,7 @@ html,body{background:#fff!important;color:#000}
 }
 </style>
 <div class="wrap">
-<h1 id="ttl">Inventory report</h1>
+<h1 id="ttl">Inventory list</h1>
 <div class="meta" id="meta"></div>
 <div class="bar"><button id="dlcsv">Download spreadsheet</button><button id="dlph" class="q">Download photos</button><button id="dlpdf" class="q">Save or send as PDF</button></div>
 <div class="filters"><input id="q" type="search" placeholder="Search name, label or notes" aria-label="Search"><select id="cat" aria-label="Category"></select><select id="st" aria-label="Status"></select></div>
@@ -312,10 +312,11 @@ function day(t){return new Date(t).toLocaleDateString([], {year:'numeric',month:
 function when(t){return new Date(t).toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
 var BN={BB:'Barn (BB)',SB:'Sales building (SB)'};
 var w=D.worker||{};
-$('#ttl').textContent='Inventory report: '+(w.name?w.name+' ('+w.letter+')':(w.letter||''));
+var base=D.listName||('inventory-'+(w.letter||'X')+'-'+String(D.createdAt).slice(0,10));
+$('#ttl').textContent='Inventory list '+base;
 var from=day(D.range.from),to=day(D.range.to);
-$('#meta').innerHTML='<span><b>'+D.count+'</b> item'+(D.count===1?'':'s')+'</span><span><b>'+D.photoCount+'</b> photo'+(D.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc((D.buildings||[]).map(function(b){return BN[b]||b;}).join(', '))+'</span><span>Worker '+esc(w.letter||'')+'</span><span>App '+esc(D.appVersion)+'</span>';
-$('#foot').textContent='Report '+D.bundleId+', made '+when(D.createdAt)+'. Each item keeps its permanent ID, so the master inventory can take this file in more than once without making copies.';
+$('#meta').innerHTML='<span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+(w.letter||''))+'</span><span><b>'+D.count+'</b> item'+(D.count===1?'':'s')+'</span><span><b>'+D.photoCount+'</b> photo'+(D.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc((D.buildings||[]).map(function(b){return BN[b]||b;}).join(', '))+'</span><span>App '+esc(D.appVersion)+'</span>';
+$('#foot').textContent='List '+base+' (report '+D.bundleId+'), made '+when(D.createdAt)+'. Each item keeps its permanent ID, so the master inventory can take this file in more than once without making copies.';
 var cats={},sts={};D.items.forEach(function(i){cats[i.catName||'Other']=1;sts[i.statusLabel]=1;});
 $('#cat').innerHTML='<option value="">All categories</option>'+Object.keys(cats).sort().map(function(c){return '<option>'+esc(c)+'</option>';}).join('');
 $('#st').innerHTML='<option value="">Any status</option>'+Object.keys(sts).map(function(c){return '<option>'+esc(c)+'</option>';}).join('');
@@ -353,7 +354,6 @@ $('#lbprev').onclick=function(){ci=(ci+cur.photos.length-1)%cur.photos.length;sh
 $('#lbnext').onclick=function(){ci=(ci+1)%cur.photos.length;show();};
 document.addEventListener('keydown',function(e){if($('#lb').hidden)return;if(e.key==='Escape')$('#lb').hidden=true;if(e.key==='ArrowLeft')$('#lbprev').click();if(e.key==='ArrowRight')$('#lbnext').click();});
 function save(href,name){var a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();}
-var base='inventory-'+(w.letter||'X')+'-'+String(D.createdAt).slice(0,10);
 $('#dlcsv').onclick=function(){var u=URL.createObjectURL(new Blob(['﻿'+D.csv],{type:'text/csv'}));save(u,base+'.csv');setTimeout(function(){URL.revokeObjectURL(u);},10000);};
 $('#dlph').onclick=function(){var all=[];D.items.forEach(function(i){(i.photos||[]).forEach(function(p){all.push(p);});});
  if(!all.length){alert('There are no photos in this report.');return;}
@@ -2774,7 +2774,7 @@ async function load(){
  return fresh();
 }
 function persist(){
- if(!db){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast("The phone is out of room. Send today's work, then free up space.");}return;}
+ if(!db){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast("The phone is out of room. Send the inventory list, then free up space.");}return;}
  try{
   const tx=db.transaction(['meta','items'],'readwrite');
   const m={};for(const k in S)if(k!=='items')m[k]=S[k];
@@ -2877,15 +2877,14 @@ function vHome(){
  let list=S.items.filter(i=>tab==='all'||i.status===tab);
  if(q)list=list.filter(i=>(i.title+' '+i.sku+' '+i.notes+' '+Object.values(i.fields||{}).join(' ')+' '+i.loc).toLowerCase().includes(q));
  list.sort((a,b)=>b.updated-a.updated);
- const todayN=S.items.filter(i=>sameDay(i.updated,Date.now())).length;
  if(tab!=='all'&&!statusOf(tab))tab='all';
  const tabName=tab==='all'?'All items':statusOf(tab)[1];
  const stl=statuses();
  return `${header('Inventory')}
  <div class="stack">
   <button class="btn huge primary" data-act="add">+ Add an item</button>
-  <button class="btn" data-act="export">Send today's work (${todayN})</button>
-  ${S.storageNote?`<div class="notice">The phone is running out of room. Send today's work, then free up space.</div>`:''}
+  <button class="btn" data-act="export"><span class="stackbtn">Send inventory list<small>${esc(listName(true))}</small></span></button>
+  ${S.storageNote?`<div class="notice">The phone is running out of room. Send the inventory list, then free up space.</div>`:''}
   <label class="field"><span>Find an item</span><input type="search" autocomplete="off" autocapitalize="sentences" id="f-search" name="inv-search" data-key="search" data-speak="Find an item" value="${esc(search)}" placeholder="Name, label or note"></label>
   <h2>${esc(tabName)} <span class="pill">${list.length}</span></h2>
   <div class="rows">${list.length?list.map(rowHtml).join(''):`<div class="empty">${q?'Nothing matches that search.':'No items here yet. Tap “Add an item” to start.'}</div>`}</div>
@@ -3300,8 +3299,8 @@ function vAdmin(){
   </div>
   <div class="section">
    <div class="label">ABOUT THIS APP</div>
-   <p><b>Version: Test 016</b></p>
-   <p>Everything you add is saved on this phone and works without internet. Use “Send today's work” to send a copy off the phone.</p>
+   <p><b>Version: Test 017</b></p>
+   <p>Everything you add is saved on this phone and works without internet. Use “Send inventory list” to send a copy off the phone.</p>
    <p class="hint">Photos and talking work once the phone allows the camera and microphone. Google Lens opens from the share menu.</p>
   </div>
   ${exN?`<button class="btn" data-act="clearex">Remove the ${exN} example items</button>`:''}
@@ -3356,7 +3355,7 @@ function admRemove(kind,cat,code){
 }
 
 let csvFallback='';
-/* Save or send as PDF from the Send today's work screen: the same print layout as the report page,
+/* Save or send as PDF from the Send inventory list screen: the same print layout as the report page,
  printed through the phone's print screen. It uses the small photo copies already on the phone.
  The layout's styles live once, in the report template between the rp markers. */
 async function reportPrint(){
@@ -3371,7 +3370,7 @@ async function reportPrint(){
  const day=t=>new Date(t).toLocaleDateString([],{year:'numeric',month:'short',day:'numeric'});
  const row=(k,v)=>v||v===0?'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>':'';
  const from=day(b.range.from),to=day(b.range.to);
- const head='<h1>'+esc('Inventory report: '+(w.name?w.name+' ('+w.letter+')':w.letter))+'</h1><div class="rpm"><span><b>'+b.count+'</b> item'+(b.count===1?'':'s')+'</span><span><b>'+b.photoCount+'</b> photo'+(b.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc(b.buildings.map(x=>BN[x]||x).join(', '))+'</span><span>Worker '+esc(w.letter)+'</span><span>App '+esc(b.appVersion)+'</span></div>';
+ const head='<h1>'+esc('Inventory list '+b.listName)+'</h1><div class="rpm"><span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+w.letter)+'</span><span><b>'+b.count+'</b> item'+(b.count===1?'':'s')+'</span><span><b>'+b.photoCount+'</b> photo'+(b.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc(b.buildings.map(x=>BN[x]||x).join(', '))+'</span><span>App '+esc(b.appVersion)+'</span></div>';
  const body=b.items.map((i,n)=>{const p=items[n].photos||[],sh=p.slice(0,MAX);
   const ph=sh.length?sh.map(x=>'<img src="'+(x.thumb||x.full)+'" alt="">').join('')+(p.length>MAX?'<div class="more">+'+(p.length-MAX)+' more photo'+(p.length-MAX===1?'':'s')+'</div>':''):'<div class="none">No photo</div>';
   const det=Object.entries(i.fields||{}).filter(([,v])=>v).concat((i.extra||[]).filter(x=>x.value).map(x=>[x.label,x.value]));
@@ -3384,20 +3383,21 @@ async function reportPrint(){
  $('#pageStyle').textContent='@page{margin:12mm}';
  const pa=$('#printArea');pa.className='rep';pa.innerHTML='<div class="rp">'+head+body+'</div>';
  await Promise.all([...pa.querySelectorAll('img')].map(im=>im.decode?im.decode().catch(()=>{}):0));
- const t=document.title;document.title='inventory-'+(w.letter||'X')+'-'+stamp();
+ const t=document.title;document.title=b.listName;
  try{window.print();}catch(e){toast("This phone wouldn't open printing.");}
  setTimeout(()=>{document.title=t;},3000);
 }
 function vExport(){
  const today=S.items.filter(i=>sameDay(i.updated,Date.now()));
  const ph=today.reduce((n,i)=>n+i.photos.length,0);
- return `${header("Send today's work",'home')}
+ return `${header('Send inventory list','home')}
  <div class="stack">
   <div class="section">
-   <h2>${today.length} item${today.length===1?'':'s'} added or changed today</h2>
-   <p class="hint">${ph} photo${ph===1?'':'s'} included. The report and the spreadsheet open the share menu, so you can send them to Google Drive or email. The PDF opens the print screen, where you pick Save as PDF.</p>
+   <div class="label">LIST NAME</div>
+   <h2>${esc(listName(true))}</h2>
+   <p class="hint">${today.length} item${today.length===1?'':'s'} added or changed today, ${ph} photo${ph===1?'':'s'}. The report page and the spreadsheet open the share menu, so you can send them to Google Drive or email. The PDF opens the print screen, where you pick Save as PDF.</p>
   </div>
-  ${today.length?`<button class="btn huge primary" data-act="dlbundle"><span class="stackbtn">Send today's report<small>Photos and details in one page that opens on any phone or computer</small></span></button>
+  ${today.length?`<button class="btn huge primary" data-act="dlbundle"><span class="stackbtn">Send as a report page<small>Photos and details in one page that opens on any phone or computer</small></span></button>
   <button class="btn huge" data-act="dlcsv"><span class="stackbtn">Send as a spreadsheet<small>Details only, opens in Sheets or Excel</small></span></button>
   <button class="btn huge" data-act="dlpdf"><span class="stackbtn">Save or send as PDF<small>Photos and details, ready to print or email</small></span></button>`:`<div class="empty">Nothing new today yet.</div>`}
   ${csvFallback?`<div class="section"><div class="label">SPREADSHEET TEXT</div><p class="hint">The phone wouldn't save the file. Copy this instead.</p><textarea autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-csvout" readonly style="font-family:var(--f-mono);font-size:14px;min-height:200px">${esc(csvFallback)}</textarea><button class="btn" data-act="copycsv">Copy</button></div>`:''}
@@ -3406,6 +3406,17 @@ function vExport(){
 
 /* ---------- export ---------- */
 function todayItems(){return S.items.filter(i=>sameDay(i.updated,Date.now()));}
+/* The list's name: the date the list was started (its earliest item that day) plus a short serial,
+ e.g. 2026-11-30-01. The serial is a running number on this phone that goes up by one for each new list.
+ A list's number is kept once it has items, so the button and every file of that list match. */
+function ymd(t){const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function listName(claim){
+ const items=todayItems(),date=ymd(items.length?Math.min(...items.map(i=>i.updated)):Date.now());
+ const L=S.list&&S.list.date===date?S.list:null;
+ let n=L?L.n:(S.listSeq||0)+1;
+ if(!L&&claim&&items.length){S.listSeq=n;S.list={date,n};persist();}
+ return date+'-'+String(n).padStart(2,'0');
+}
 function csvOf(items){
  const cols=['sku','id','title','category','subcategory','condition','quantity','price','origin','kept_building','kept_spot','collections','status','details','notes','made_by','created','updated'];
  const q=v=>{v=String(v==null?'':v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
@@ -3425,7 +3436,7 @@ function bundleOf(items){
    catName:c?c.name:'',subName:s?s.name:'',statusLabel:st?st[1]:i.status,createdAt:new Date(i.created).toISOString(),updatedAt:new Date(i.updated).toISOString()});
   delete o.isNew;delete o.dirty;delete o.statusSet;return o;});
  const times=items.flatMap(i=>[i.created,i.updated]).filter(Boolean);
- return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),app:'store-inventory',appVersion:'test-016',
+ return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:listName(true),app:'store-inventory',appVersion:'test-017',
   worker:{letter:w.letter,name:w.name},createdAt:new Date(now).toISOString(),
   range:{from:new Date(Math.min(...times)).toISOString(),to:new Date(Math.max(...times)).toISOString()},
   buildings:[...new Set(items.map(i=>i.origin).filter(Boolean))],count:items.length,photoCount:pc,csv:csvOf(items),items:its};
@@ -3433,9 +3444,8 @@ function bundleOf(items){
 function bundleHtml(b){
  const tpl=$('#bundleTpl').innerHTML;
  const json=JSON.stringify(b).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
- return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc('Inventory report '+(b.worker.letter||'')+' '+b.createdAt.slice(0,10))+'</title></head><body>'+tpl.split('__BUNDLE_DATA__').join(json)+'</body></html>\n';
+ return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(b.listName)+'</title></head><body>'+tpl.split('__BUNDLE_DATA__').join(json)+'</body></html>\n';
 }
-function stamp(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 async function saveFile(name,data,fallbackCsv){
  const type=name.endsWith('.csv')?'text/csv':name.endsWith('.html')?'text/html':name.endsWith('.png')?'image/png':'application/json';
  let file=null;try{file=new File([data],name,{type});}catch(e){}
@@ -3554,9 +3564,9 @@ document.addEventListener('click',e=>{
   case 'sheetyes':{const f=sheetYes;closeSheet();if(f)f();break;}
   case 'sheetno':closeSheet();break;
   case 'export':csvFallback='';go('export');break;
-  case 'dlbundle':{const items=todayItems();if(!items.length)break;let h;try{h=bundleHtml(bundleOf(items));}catch(err){toast("Couldn't make the report.");break;}saveFile('inventory-'+(S.worker?S.worker.letter:'X')+'-'+stamp()+'.html',h,null);break;}
+  case 'dlbundle':{const items=todayItems();if(!items.length)break;let h;try{h=bundleHtml(bundleOf(items));}catch(err){toast("Couldn't make the report.");break;}saveFile(listName(true)+'.html',h,null);break;}
   case 'dlpdf':reportPrint();break;
-  case 'dlcsv':{const c=csvOf(todayItems());saveFile('inventory-'+(S.worker?S.worker.letter:'X')+'-'+stamp()+'.csv',c,c);break;}
+  case 'dlcsv':{const c=csvOf(todayItems());saveFile(listName(true)+'.csv',c,c);break;}
   case 'copycsv':{const ta=$('#f-csvout');const done=()=>toast('Copied');
    try{navigator.clipboard.writeText(csvFallback).then(done,()=>{ta.select();toast('Selected. Use Copy from the menu.');});}catch(err){ta.select();}break;}
   case 'clearex':confirmSheet('Remove the example items?','Remove them',()=>{S.items=S.items.filter(i=>!i.example);persist();go('home');});break;
@@ -3655,7 +3665,7 @@ function closeMic(){const el=fieldEl();if(el)el.classList.remove('talking');mic.
 function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 /* iPhone notes: talking needs Siri turned on, and Apple has said it may not work in home screen apps at all.
    Safari on iPhone also ends a talking session on its own after a pause, so we start it again while the person is still talking. */
-const TALK_KEY='store-inventory-talk-crash',APPV='test-016';
+const TALK_KEY='store-inventory-talk-crash',APPV='test-017';
 function talkBroken(){try{return localStorage.getItem(TALK_KEY)===APPV;}catch(e){return false;}}
 function talkMark(on){try{if(on)sessionStorage.setItem(TALK_KEY,'1');else sessionStorage.removeItem(TALK_KEY);}catch(e){}}
 /* If the app reloaded while talking was starting (seen on some iPhones), switch talking off until the next version. */

@@ -21,7 +21,7 @@ Plans and decisions for the store inventory app. Finished builds are listed in t
 - Requested by Joshua, Nov 21, 2026.
 
 ### 3. Import a report
-- A phone can only open a tag for an item it has stored. Add an **Import a report** step that loads another worker's "Send today's work" report (or the master list) into the app.
+- A phone can only open a tag for an item it has stored. Add an **Import a report** step that loads another worker's inventory list (the report page from "Send inventory list") (or the master list) into the app.
 - That way any worker's phone holds everyone's items and can open any tag.
 - Importing the same report twice changes nothing, and a newer edit of an item replaces the older one (matched by the item's permanent ID).
 - Requested by Joshua, Nov 21, 2026.
