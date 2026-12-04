@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>What's new in Store Inventory</title>
+<meta name="theme-color" content="#0B5E50">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<!--
+  Release notes: the only place the app's version history is kept.
+  For every new version: add a new <section class="rel"> at the TOP of the list below
+  (newest first), with its "Test 0NN" name, the date it went live, and plain-language bullets
+  a non-technical reader can follow. Also update "Version:" in index.html, app.html (Settings),
+  README.md and the VERSION in sw.js.
+-->
+<style>
+:root{--bg:#EEF1EF;--surface:#FFFFFF;--ink:#101916;--ink-2:#44524C;--line:#BFCAC4;--accent:#0B5E50;--accent-ink:#FFFFFF;--accent-soft:#D3EAE3;--focus:#D99A00;
+  --f-body:"Atkinson Hyperlegible","Segoe UI",Roboto,Arial,sans-serif}
+@media (prefers-color-scheme: dark){:root{--bg:#0E1412;--surface:#18211E;--ink:#EEF4F1;--ink-2:#AFBDB7;--line:#3A4843;--accent:#4CC7AE;--accent-ink:#06201A;--accent-soft:#173B34;--focus:#FFC83D;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:21px;line-height:1.5;overflow-wrap:break-word}
+main{max-width:640px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) calc(40px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:20px}
+.back{align-self:flex-start;display:inline-flex;align-items:center;min-height:56px;padding:0 18px;border-radius:14px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;text-decoration:none}
+.brand{display:flex;align-items:center;gap:14px}
+.brand img{width:64px;height:64px;border-radius:16px;flex:none}
+h1{font-size:32px;line-height:1.15;margin:0}
+.lead{margin:0;font-size:22px;color:var(--ink-2)}
+.rel{background:var(--surface);border:2px solid var(--line);border-radius:20px;padding:18px 20px}
+.rel.newest{border-color:var(--accent);border-width:3px}
+.rel h2{font-size:26px;margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.tag{font-size:16px;font-weight:700;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 12px}
+.date{margin:4px 0 0;font-size:19px;color:var(--ink-2)}
+ul{margin:12px 0 0;padding-left:1.2em;display:flex;flex-direction:column;gap:10px}
+.end{text-align:center;color:var(--ink-2);font-size:18px;margin:0}
+a:focus-visible{outline:4px solid var(--focus);outline-offset:3px}
+</style>
+</head><body>
+<main>
+  <a class="back" id="back" href="index.html">‹ Back</a>
+  <div class="brand"><img src="icons/icon-192.png" alt=""><h1>What's new</h1></div>
+  <p class="lead">Every change to the Store Inventory app. The newest is at the top. Scroll down to see older ones.</p>
+
+  <section class="rel newest">
+    <h2>Test 018 <span class="tag">Newest</span></h2>
+    <p class="date">December 4, 2026</p>
+    <ul>
+      <li>This page is new. It lists every change to the app, newest first.</li>
+      <li>Open it from <b>Settings</b> (the gear) with the <b>What's new</b> button, or from the install page.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 017</h2>
+    <p class="date">November 29, 2026</p>
+    <ul>
+      <li>The home screen button "Send today's work" is now <b>Send inventory list</b>.</li>
+      <li>Each list has a name, shown in small print under the button, such as 2026-11-30-01. That's the date the list was started plus a number that goes up by one for each new list on that phone.</li>
+      <li>The report page, the spreadsheet and the PDF all carry that name.</li>
+      <li>The "Send today's report" button is now <b>Send as a report page</b>.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 016</h2>
+    <p class="date">November 25, 2026</p>
+    <ul>
+      <li>In Settings, the theme button now just says <b>Store green</b>, with a small note that it follows the phone's light or dark mode. It's the last one in the theme list.</li>
+      <li>New phones still start with Store green.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 015</h2>
+    <p class="date">November 25, 2026</p>
+    <ul>
+      <li>New <b>Save or send as PDF</b> button, on the send screen and on the report page.</li>
+      <li>It makes a clean printable copy: each item with up to 4 photos, its label and all its details.</li>
+      <li>On the phone's print screen, pick <b>Save as PDF</b>, then share the file by email, Drive or the Files app.</li>
+      <li>On the report page, the PDF holds only the items showing at that moment, so a search narrows it.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 014</h2>
+    <p class="date">November 25, 2026</p>
+    <ul>
+      <li>New <b>Report a problem or idea</b> button at the top of Settings (the gear).</li>
+      <li>Pick "Something is wrong" or "An idea or request", type or talk your message, and tap Send. It goes straight to Joshua. No email account is needed on the phone.</li>
+      <li>Without internet, the message waits on the phone and sends by itself once the internet is back.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 013</h2>
+    <p class="date">November 23, 2026</p>
+    <ul>
+      <li>The app now works on iPhone and iPad.</li>
+      <li>The install page shows iPhone steps, and asks people in other iPhone browsers to open it in Safari.</li>
+      <li>In a Safari tab, the app asks you to put it on the home screen first, because the iPhone can erase a tab's saved items after 7 days without use.</li>
+      <li>Talking on iPhone keeps going after a pause and explains plainly when it can't work. Type always stays ready.</li>
+      <li>Nothing changed on Android.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 012</h2>
+    <p class="date">November 21, 2026</p>
+    <ul>
+      <li>The "Look it up" buttons (eBay sold, eBay for sale, Reverb, Discogs, AbeBooks, Vinted, Google Lens) now show on every item card from the start, not only after a name is typed.</li>
+      <li>Google Lens works from the photo. The other buttons ask for a name if there isn't one yet.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 011</h2>
+    <p class="date">November 21, 2026</p>
+    <ul>
+      <li>New gear button opens <b>Settings</b>.</li>
+      <li>In Settings you can add, rename and remove your own categories, subcategories, statuses and collections, pick the label size, change who is using the phone, and pick a color theme.</li>
+      <li>You can also add your own status right on the item card.</li>
+      <li>"Where it's kept" is now called <b>Building</b>. The building picked when an item is first saved goes on its label. Moving the item later changes only the Building field, not the label.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 010</h2>
+    <p class="date">November 21, 2026</p>
+    <ul>
+      <li>The price box is now labeled just <b>Price</b>.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 009</h2>
+    <p class="date">November 21, 2026</p>
+    <ul>
+      <li>New <b>Price</b> box on every item. The price goes in the spreadsheet, the report and the item list.</li>
+      <li>The printed tag shows the price large beside the QR code.</li>
+      <li>The big "Tap to talk" bar is now a small <b>Talk | Type</b> button at the right edge above the keyboard. Tap Talk to speak, or tap Type (or just start typing) and it steps aside.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 008</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>New <b>Print tag</b> button on every saved item. The tag has a QR code, the item's label and its name.</li>
+      <li>Print to any printer from the phone, or save the tag as a picture.</li>
+      <li>Label sizes: 2 × 1 in, 50 × 30 mm, 2¼ × 1¼ in, and a 2 × 3½ in hang tag with room for a string hole. Hang tags use larger print.</li>
+      <li>The QR code is made on the phone. No internet needed.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 007</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>"Send today's work" now makes one report page with every item and its photos (tap a photo to enlarge), plus search, filters, and buttons to download the spreadsheet and photos.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 006</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>The strip of key, card and pin icons that Chrome showed above the keyboard should no longer appear.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 005</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>Words no longer break in the middle.</li>
+      <li>The app picks up a new version the first time you reopen it.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 004</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>The big Save bar is gone. Saving is a round <b>Save</b> button in the top right corner, so there's more room above the keyboard.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 003</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>The app starts empty. The sample items are gone. Items you made yourself are kept, and the ready-made categories stay.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 002</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>The talk panel no longer covers the box you're filling in.</li>
+      <li>New big <b>Type instead</b> button.</li>
+    </ul>
+  </section>
+
+  <section class="rel">
+    <h2>Test 001</h2>
+    <p class="date">November 20, 2026</p>
+    <ul>
+      <li>The first version. Install page, works without internet, items saved on the phone.</li>
+    </ul>
+  </section>
+
+  <p class="end">That's the beginning.</p>
+</main>
+<script>
+/* Back: return to wherever this page was opened from (the app's Settings or the install page). */
+const back = document.getElementById('back');
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (standalone) back.href = 'app.html';
+back.addEventListener('click', e => {
+  let fromHere = false;
+  try { fromHere = document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) {}
+  if (fromHere && history.length > 1) { e.preventDefault(); history.back(); }
+});
+</script>
+</body></html>

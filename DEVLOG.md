@@ -1,6 +1,6 @@
 # Dev log
 
-Plans and decisions for the store inventory app. Finished builds are listed in the changelog in the [README](README.md).
+Plans and decisions for the store inventory app. Finished builds are listed in the [release notes](release-notes.html), newest first.
 
 ## Planned
 
