@@ -207,7 +207,25 @@ input.talking,textarea.talking,.ed.talking{border-color:var(--accent);box-shadow
 
 /* sheet */
 #sheet{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-#sheet .card{background:var(--surface);border-radius:22px;padding:20px;max-width:560px;width:100%;display:flex;flex-direction:column;gap:14px}
+#sheet .card{background:var(--surface);border-radius:22px;padding:20px;max-width:560px;width:100%;display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 32px);overflow:auto}
+#sheet .skuline{font-family:var(--f-mono);font-weight:700;font-size:21px;overflow-wrap:anywhere}
+.explain{background:var(--surface-2);border-radius:14px;padding:12px 14px;font-size:17px;display:flex;flex-direction:column;gap:8px}
+/* scanning */
+.scanbox{position:relative;width:100%;aspect-ratio:1;max-height:58vh;background:#000;border-radius:18px;overflow:hidden}
+.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+.scanbox .aim{position:absolute;inset:16%;border:5px solid #fff;border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+.scanmsg{font-size:21px;font-weight:700;text-align:center;min-height:30px}
+.scanmsg.bad{color:var(--danger)}
+dl.facts{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:19px}
+dl.facts dt{color:var(--ink-2);font-weight:700}
+dl.facts dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+/* theme drop-down */
+details.themes summary{min-height:56px;display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}
+details.themes summary::-webkit-details-marker{display:none}
+details.themes summary .cur{flex:1;font-size:20px;font-weight:700;text-align:right}
+details.themes summary::after{content:'▾';font-size:26px;line-height:1;color:var(--ink-2)}
+details.themes[open] summary::after{content:'▴'}
+details.themes[open] summary{margin-bottom:10px}
 
 details.rec summary{min-height:56px;display:flex;align-items:center;font-weight:700;cursor:pointer}
 .mono{font-family:var(--f-mono);font-size:16px;word-break:normal;overflow-wrap:anywhere}
@@ -227,6 +245,9 @@ details.rec summary{min-height:56px;display:flex;align-items:center;font-weight:
 <div id="toast" class="toast" hidden></div>
 <input id="camIn" class="vh" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
 <input id="pickIn" class="vh" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+<input id="scanCam" class="vh" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+<input id="scanPick" class="vh" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+<input id="impIn" class="vh" type="file" accept=".html,.htm,.json,text/html,application/json" tabindex="-1" aria-hidden="true">
 
 <template id="bundleTpl"><style>
 :root{--bg:#EEF1EF;--surface:#fff;--ink:#101916;--ink-2:#44524C;--line:#C5CFCA;--accent:#0B5E50;--accent-ink:#fff;--tag:#D9B98A;color-scheme:light dark}
@@ -327,7 +348,7 @@ function info(i){
  return '<p class="t">'+esc(i.title||'(no name yet)')+'</p><span class="sku">'+esc(i.sku)+'</span><dl>'+
   row('Kind',[i.catName,i.subName].filter(Boolean).join(' › '))+row('Status',i.statusLabel)+row('Condition',i.cond)+row('How many',i.qty)+row('Price',i.price?fmtPrice(i.price):'')+
   row('Made in',BN[i.origin]||i.origin)+row('Kept at',kept)+row('Collections',(i.cols||[]).join(', '))+
-  details(i).map(function(d){return row(d[0],d[1]);}).join('')+row('Notes',i.notes)+row('Updated',when(i.updatedAt))+
+  details(i).map(function(d){return row(d[0],d[1]);}).join('')+row('Notes',i.notes)+row('Earlier labels',(i.prevSkus||[]).join(', '))+row('Updated',when(i.updatedAt))+
   '<div class="id">ID '+esc(i.id)+'</div></dl>';
 }
 function filtered(){
@@ -2741,6 +2762,86 @@ function ulid(t){t=t||Date.now();let s='',n=t;for(let i=0;i<10;i++){s=B32[n%32]+
  for(const b of r)s+=B32[b%32];return s;}
 function ulidTime(id){let n=0;for(const c of id.slice(0,10))n=n*32+B32.indexOf(c);return n;}
 
+/* ---------- tag codes ----------
+ A sticker's QR code holds the item's permanent ID, scrambled with a tag key, so a customer's phone camera
+ shows only meaningless letters. Only this app turns it back into the item. A hang tag's QR code also carries
+ the label, title and a few key details, scrambled the same way.
+ Scheme (deterministic, SIV style, HMAC-SHA-256):
+   check  = first 4 bytes of HMAC(key, kind + data)
+   stream = HMAC(key, 0xFF + kind + check + 0), HMAC(key, 0xFF + kind + check + 1), ...
+   code   = check + (data XOR stream), written in Crockford base32 so the QR code can use its compact
+            letters-and-digits mode.
+ "I1" + 32 characters = sticker (ID only). "H1" + more = hang tag. Tags printed before Test 019 hold the plain
+ 26-character ID and still open.
+ The key comes from a tag word. The app has a built-in word, so tags work on every phone with no setup.
+ A shop can set its own word in Settings (the same word on every worker's phone); the phone keeps every word
+ it has used, so older tags keep opening. */
+const SHA_K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function sha256(msg){
+ const l=msg.length,n=((l+9+63)>>6)<<6,m=new Uint8Array(n);m.set(msg);m[l]=0x80;
+ const bits=l*8;m[n-4]=bits>>>24;m[n-3]=bits>>>16&255;m[n-2]=bits>>>8&255;m[n-1]=bits&255;m[n-5]=Math.floor(bits/4294967296)&255;
+ const H=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]),W=new Uint32Array(64);
+ const r=(x,k)=>(x>>>k)|(x<<(32-k));
+ for(let o=0;o<n;o+=64){
+  for(let i=0;i<16;i++)W[i]=(m[o+4*i]<<24)|(m[o+4*i+1]<<16)|(m[o+4*i+2]<<8)|m[o+4*i+3];
+  for(let i=16;i<64;i++){const a=W[i-15],b=W[i-2];W[i]=W[i-16]+(r(a,7)^r(a,18)^(a>>>3))+W[i-7]+(r(b,17)^r(b,19)^(b>>>10));}
+  let a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+  for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+SHA_K[i]+W[i])>>>0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))>>>0;
+   h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;}
+  H[0]+=a;H[1]+=b;H[2]+=c;H[3]+=d;H[4]+=e;H[5]+=f;H[6]+=g;H[7]+=h;
+ }
+ const out=new Uint8Array(32);for(let i=0;i<8;i++){out[4*i]=H[i]>>>24;out[4*i+1]=H[i]>>>16&255;out[4*i+2]=H[i]>>>8&255;out[4*i+3]=H[i]&255;}return out;
+}
+function bcat(...a){let n=0;for(const x of a)n+=x.length;const o=new Uint8Array(n);let p=0;for(const x of a){o.set(x,p);p+=x.length;}return o;}
+function hmac(key,msg){const k=new Uint8Array(64);k.set(key.length>64?sha256(key):key);const ip=k.map(x=>x^0x36),op=k.map(x=>x^0x5c);return sha256(bcat(op,sha256(bcat(ip,msg))));}
+const utf8=s=>new TextEncoder().encode(String(s));
+const TAG_BUILTIN='store-inventory-builtin-7KQ4M9ZT';
+const keyMemo={};
+function tagKey(word){return keyMemo[word]||(keyMemo[word]=sha256(utf8('store-inventory tag key v1|'+word)));}
+function tagWords(){return [TAG_BUILTIN].concat((S.tagCodes||[]).map(x=>x.code));}
+function curWord(){const l=S.tagCodes||[];return l.length?l[l.length-1].code:TAG_BUILTIN;}
+function b32enc(bytes){let bits=0,val=0,out='';for(const b of bytes){val=(val<<8)|b;bits+=8;while(bits>=5){out+=B32[(val>>>(bits-5))&31];bits-=5;}val&=(1<<bits)-1;}if(bits>0)out+=B32[(val<<(5-bits))&31];return out;}
+function b32dec(s){const out=[];let bits=0,val=0;for(const ch of s){const v=B32.indexOf(ch);if(v<0)return null;val=(val<<5)|v;bits+=5;if(bits>=8){out.push((val>>>(bits-8))&255);bits-=8;val&=(1<<bits)-1;}}return new Uint8Array(out);}
+const ULID_RE=/^[0-9A-HJKMNP-TV-Z]{26}$/;
+function ulidBytes(id){let n=BigInt(0);for(const c of id)n=n*BigInt(32)+BigInt(B32.indexOf(c));const b=new Uint8Array(16);for(let i=15;i>=0;i--){b[i]=Number(n&BigInt(255));n>>=BigInt(8);}return b;}
+function ulidFromBytes(b){let n=BigInt(0);for(const x of b)n=(n<<BigInt(8))|BigInt(x);let s='';for(let i=0;i<26;i++){s=B32[Number(n&BigInt(31))]+s;n>>=BigInt(5);}return s;}
+function keystream(key,kind,chk,len){const out=new Uint8Array(len);let o=0,n=0;while(o<len){const h=hmac(key,bcat([255,kind],chk,[n++]));out.set(h.subarray(0,Math.min(32,len-o)),o);o+=32;}return out;}
+function seal(key,kind,data){const chk=hmac(key,bcat([kind],data)).slice(0,4);const ks=keystream(key,kind,chk,data.length);const out=new Uint8Array(4+data.length);out.set(chk);for(let i=0;i<data.length;i++)out[4+i]=data[i]^ks[i];return out;}
+function unseal(key,kind,box){if(!box||box.length<5)return null;const chk=box.slice(0,4);const ks=keystream(key,kind,chk,box.length-4);const d=new Uint8Array(box.length-4);for(let i=0;i<d.length;i++)d[i]=box[4+i]^ks[i];
+ const c2=hmac(key,bcat([kind],d));for(let i=0;i<4;i++)if(c2[i]!==chk[i])return null;return d;}
+function stickerCode(id){return 'I1'+b32enc(seal(tagKey(curWord()),1,ulidBytes(id)));}
+/* What a hang tag carries besides the ID: label, title, price, condition, where it's kept and up to 3 details.
+ Kept to about 125 bytes so the QR code stays easy to scan on a 2-inch card. */
+function hangParts(it){
+ const det=[];for(const f of template(it)){const v=(it.fields||{})[f.k];if(v)det.push(f.l+': '+v);}
+ for(const x of (it.extra||[]))if(x.value)det.push(x.label+': '+x.value);
+ const kept=[it.locB,it.loc].filter(Boolean).join(', ');
+ const p=[it.sku||'',it.title||'',it.price?fmtPrice(it.price):'',it.cond||'',kept].concat(det.slice(0,3));
+ const len=()=>utf8(p.join('\x1f')).length;
+ if(len()>125&&p[1].length>40)p[1]=p[1].slice(0,39).trim()+'…';
+ while(len()>125&&p.length>5)p.pop();
+ while(len()>125&&p[1].length>14)p[1]=p[1].slice(0,-5).trim()+'…';
+ while(len()>125&&p[4].length>2)p[4]=p[4].slice(0,-3);
+ return p;
+}
+function hangCode(it){return 'H1'+b32enc(seal(tagKey(curWord()),2,bcat(ulidBytes(it.id),utf8(hangParts(it).join('\x1f')))));}
+/* Read what a QR code says. Returns {id,kind} for the store's tags, {kind:'locked'} for a store tag made
+ with a tag word this phone doesn't have, or null for any other code. */
+function readTag(raw){
+ const s=String(raw||'').trim().toUpperCase();
+ if(ULID_RE.test(s))return {id:s,kind:'plain'};
+ const m=s.match(/^([IH])1([0-9A-HJKMNP-TV-Z]{32,})$/);if(!m)return null;
+ const box=b32dec(m[2]),kind=m[1]==='I'?1:2;
+ for(const w of tagWords()){
+  const d=unseal(tagKey(w),kind,box);if(!d)continue;
+  if(kind===1){if(d.length!==16)continue;return {id:ulidFromBytes(d),kind:'sticker'};}
+  if(d.length<16)continue;
+  const p=new TextDecoder().decode(d.subarray(16)).split('\x1f');
+  return {id:ulidFromBytes(d.subarray(0,16)),kind:'hang',info:{sku:p[0]||'',title:p[1]||'',price:p[2]||'',cond:p[3]||'',kept:p[4]||'',details:p.slice(5)}};
+ }
+ return {kind:'locked'};
+}
+
 /* ---------- state ---------- */
 const KEY='store-inventory-v1';
 let db=null,savedAt={};
@@ -2833,7 +2934,7 @@ function newDraft(keep){
  if(keep){for(const k of ['cat','sub','origin','locB','loc'])d[k]=keep[k];d.cols=[...keep.cols];}
  return d;
 }
-function go(s){if(mic.listening)stopMic();closeMic();mic.typeKey=null;screen=s;addingX=addingCat=addingSub=addingCol=addingSt=false;adm=null;render(true);}
+function go(s){if(screen==='scan'&&s!=='scan')scanStop();if(mic.listening)stopMic();closeMic();mic.typeKey=null;screen=s;addingX=addingCat=addingSub=addingCol=addingSt=false;adm=null;render(true);}
 
 /* ---------- render ---------- */
 /* ---------- iPhone / iPad ---------- */
@@ -2850,10 +2951,11 @@ function iosBanner(){
 function render(top){
  const y=window.scrollY;
  const app=$('#app');
- app.innerHTML=({setup:vSetup,home:vHome,edit:vEdit,cat:vCat,sub:vSub,saved:vSaved,settings:vSettings,admin:vAdmin,report:vReport,export:vExport,tag:vTag})[screen]();
+ app.innerHTML=({setup:vSetup,home:vHome,edit:vEdit,cat:vCat,sub:vSub,saved:vSaved,settings:vSettings,admin:vAdmin,report:vReport,export:vExport,tag:vTag,scan:vScan,scanmiss:vScanMiss,item:vItem})[screen]();
  {const ban=iosBanner();if(ban){const h=app.querySelector('.top');if(h)h.insertAdjacentHTML('afterend',ban);else app.insertAdjacentHTML('afterbegin',ban);}}
  upgradeFields(app);
  if(screen==='tag')drawTagPreview();
+ if(screen==='scan')scanStart();
  if(top)window.scrollTo(0,0);else window.scrollTo(0,y);
  if(mic.key){const el=fieldEl();if(el&&mic.listening)el.classList.add('talking');}
 }
@@ -2875,7 +2977,7 @@ function vHome(){
  const c=counts();
  const q=search.trim().toLowerCase();
  let list=S.items.filter(i=>tab==='all'||i.status===tab);
- if(q)list=list.filter(i=>(i.title+' '+i.sku+' '+i.notes+' '+Object.values(i.fields||{}).join(' ')+' '+i.loc).toLowerCase().includes(q));
+ if(q)list=list.filter(i=>(i.title+' '+i.sku+' '+(i.prevSkus||[]).join(' ')+' '+i.notes+' '+Object.values(i.fields||{}).join(' ')+' '+i.loc).toLowerCase().includes(q));
  list.sort((a,b)=>b.updated-a.updated);
  if(tab!=='all'&&!statusOf(tab))tab='all';
  const tabName=tab==='all'?'All items':statusOf(tab)[1];
@@ -2883,6 +2985,7 @@ function vHome(){
  return `${header('Inventory')}
  <div class="stack">
   <button class="btn huge primary" data-act="add">+ Add an item</button>
+  <button class="btn huge" data-act="scan"><span class="stackbtn">Scan a tag<small>Opens the item's full entry</small></span></button>
   <button class="btn" data-act="export"><span class="stackbtn">Send inventory list<small>${esc(listName(true))}</small></span></button>
   ${S.storageNote?`<div class="notice">The phone is running out of room. Send the inventory list, then free up space.</div>`:''}
   <label class="field"><span>Find an item</span><input type="search" autocomplete="off" autocapitalize="sentences" id="f-search" name="inv-search" data-key="search" data-speak="Find an item" value="${esc(search)}" placeholder="Name, label or note"></label>
@@ -3006,13 +3109,9 @@ function vEdit(){
    <div id="links">${linksHtml(d)}</div>
   </div>
 
-  ${!d.isNew?`<button class="btn huge" data-act="printtag" data-id="${esc(d.id)}"><span class="stackbtn">Print tag<small>QR code and label</small></span></button>`:''}
-  ${!d.isNew?`<div class="section"><details class="rec"><summary>Item record</summary>
-   <div class="stack" style="gap:8px">
-    <div><div class="label">Permanent ID</div><div class="mono">${esc(d.id)}</div></div>
-    <div><div class="label">Made</div><div>${esc(fmtTime(ulidTime(d.id)))} by ${esc(d.worker)}</div></div>
-    <div><div class="label">History</div><div class="hist">${d.history.slice().reverse().map(h=>`<div>${esc(fmtTime(h.t))} · ${esc(h.w)} · ${esc(h.what)}</div>`).join('')}</div></div>
-   </div></details></div>
+  ${!d.isNew?`<button class="btn huge" data-act="printtag" data-id="${esc(d.id)}"><span class="stackbtn">Print tag<small>QR code and label</small></span></button>
+  <button class="btn huge" data-act="relabel" data-id="${esc(d.id)}"><span class="stackbtn">Change label<small>Item moved? Give it a new label</small></span></button>`:''}
+  ${!d.isNew?`${recordHtml(d)}
    <button class="btn danger" data-act="del">Delete this item</button>`:''}
  </div>
  `;
@@ -3090,7 +3189,7 @@ function tagCanvas(it,key,dpi){
  const mono=px=>'700 '+px+'px "Atkinson Hyperlegible Mono", "Roboto Mono", monospace';
  const body=px=>'400 '+px+'px "Atkinson Hyperlegible", Roboto, system-ui, sans-serif';
  const m=Math.round(0.07*dpi);
- const Q=qrMatrix(it.id);
+ const Q=qrMatrix(key==='hang'?hangCode(it):stickerCode(it.id));
  function drawQr(x,y,size){const px=Math.floor(size/Q.n);const off=Math.floor((size-px*Q.n)/2);for(let r=0;r<Q.n;r++)for(let cc=0;cc<Q.n;cc++)if(Q.dark(r,cc))ctx.fillRect(x+off+cc*px,y+off+r*px,px,px);}
  const sku=it.sku||'';const title=it.title||'';const price=fmtPrice(it.price);
  const bold=px=>'700 '+px+'px "Atkinson Hyperlegible", Roboto, system-ui, sans-serif';
@@ -3270,6 +3369,11 @@ function vAdmin(){
  <div class="stack">
   <button class="btn huge" data-act="report"><span class="stackbtn">Report a problem or idea<small>Goes straight to Joshua</small></span></button>
   <div class="section">
+   <div class="label">INVENTORY FROM OTHER PHONES</div>
+   <button class="btn huge" data-act="import"><span class="stackbtn">Import a report<small>Another worker's inventory list</small></span></button>
+   <p class="hint">Pick the report page (the file ending in .html) that came from “Send inventory list”. Then their items and tags open on this phone too. Importing the same list again changes nothing. A newer change to an item replaces an older one.</p>
+  </div>
+  <div class="section">
    <div class="label">CATEGORIES AND SUBCATEGORIES</div>
    ${cats}
    ${admAdd('cat','','Name of the new category','e.g. Tools','+ Add custom category')}
@@ -3286,8 +3390,16 @@ function vAdmin(){
    ${admAdd('col','','Name of the collection','e.g. Jazz LPs','+ Make collection')}
   </div>
   <div class="section">
-   <div class="label">THEME</div>
+   <details class="themes"><summary><span class="label">THEME</span><span class="cur">${esc((THEMES.find(x=>x[0]===(S.theme||''))||THEMES[THEMES.length-1])[1])}</span></summary>
    ${chipRow('theme',THEMES.map(x=>[x[0],x[1],x[3]]),S.theme||'','tall')}
+   </details>
+  </div>
+  <div class="section">
+   <div class="label">TAG WORD</div>
+   <p>The QR code on every tag is scrambled. A customer's phone camera shows only meaningless letters. Only this app can open the item.</p>
+   <p class="hint">${(S.tagCodes||[]).length?`Now using your tag word <b>${esc(curWord())}</b>, set ${esc(fmtTime(S.tagCodes[S.tagCodes.length-1].t))}. Tags made with it open only on phones that have the same word.`:`Now using the app's built-in word. Tags open on every phone that has this app.`}</p>
+   <p class="hint">For more privacy, type a secret word here and the same word on every worker's phone. Tags printed before keep opening on this phone.</p>
+   <div class="inline"><input type="text" autocomplete="off" autocapitalize="none" spellcheck="false" id="f-tagcode" name="inv-tagcode" data-key="tagcode" data-speak="Tag word" value="${esc(newText.tagcode||'')}" placeholder="Secret word"><button class="btn primary" data-act="tagcodeok">Use it</button></div>
   </div>
   <div class="section">
    <div class="label">LABEL SIZE</div>
@@ -3299,7 +3411,7 @@ function vAdmin(){
   </div>
   <div class="section">
    <div class="label">ABOUT THIS APP</div>
-   <p><b>Version: Test 018</b></p>
+   <p><b>Version: Test 019</b></p>
    <a class="btn" href="release-notes.html"><span class="stackbtn">What's new<small>Every change, newest first</small></span></a>
    <p>Everything you add is saved on this phone and works without internet. Use “Send inventory list” to send a copy off the phone.</p>
    <p class="hint">Photos and talking work once the phone allows the camera and microphone. Google Lens opens from the share menu.</p>
@@ -3379,7 +3491,7 @@ async function reportPrint(){
   return '<div class="rpi"><div class="rpp'+(sh.length>1?' many':'')+'">'+ph+'</div><div class="rpx"><p class="t">'+esc(i.title||'(no name yet)')+'</p><span class="sku">'+esc(i.sku)+'</span><dl>'+
    row('Kind',[i.catName,i.subName].filter(Boolean).join(' › '))+row('Status',i.statusLabel)+row('Condition',i.cond)+row('How many',i.qty)+row('Price',i.price?fmtPrice(i.price):'')+
    row('Made in',BN[i.origin]||i.origin)+row('Kept at',kept)+row('Collections',(i.cols||[]).join(', '))+
-   det.map(d=>row(d[0],d[1])).join('')+row('Notes',i.notes)+row('Updated',when(i.updatedAt))+
+   det.map(d=>row(d[0],d[1])).join('')+row('Notes',i.notes)+row('Earlier labels',(i.prevSkus||[]).join(', '))+row('Updated',when(i.updatedAt))+
    '<div class="id">ID '+esc(i.id)+'</div></dl></div></div>';}).join('');
  $('#pageStyle').textContent='@page{margin:12mm}';
  const pa=$('#printArea');pa.className='rep';pa.innerHTML='<div class="rp">'+head+body+'</div>';
@@ -3389,7 +3501,7 @@ async function reportPrint(){
  setTimeout(()=>{document.title=t;},3000);
 }
 function vExport(){
- const today=S.items.filter(i=>sameDay(i.updated,Date.now()));
+ const today=todayItems();
  const ph=today.reduce((n,i)=>n+i.photos.length,0);
  return `${header('Send inventory list','home')}
  <div class="stack">
@@ -3406,7 +3518,7 @@ function vExport(){
 }
 
 /* ---------- export ---------- */
-function todayItems(){return S.items.filter(i=>sameDay(i.updated,Date.now()));}
+function todayItems(){return S.items.filter(i=>sameDay(i.updated,Date.now())&&!(i.imp&&i.imp.u===i.updated));}
 /* The list's name: the date the list was started (its earliest item that day) plus a short serial,
  e.g. 2026-11-30-01. The serial is a running number on this phone that goes up by one for each new list.
  A list's number is kept once it has items, so the button and every file of that list match. */
@@ -3435,9 +3547,9 @@ function bundleOf(items){
  const its=items.map(i=>{const c=catOf(i.cat),s=subOf(i.cat,i.sub),st=statusOf(i.status);const base=i.sku||i.id;
   const o=Object.assign({},i,{photos:(i.photos||[]).map((p,n)=>{pc++;const m=(String(p.full).match(/^data:image\/(\w+)/)||[])[1]||'jpeg';return {name:base+'-'+(n+1)+'.'+(m==='jpeg'?'jpg':m),data:p.full};}),
    catName:c?c.name:'',subName:s?s.name:'',statusLabel:st?st[1]:i.status,createdAt:new Date(i.created).toISOString(),updatedAt:new Date(i.updated).toISOString()});
-  delete o.isNew;delete o.dirty;delete o.statusSet;return o;});
+  delete o.isNew;delete o.dirty;delete o.statusSet;delete o.imp;return o;});
  const times=items.flatMap(i=>[i.created,i.updated]).filter(Boolean);
- return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:listName(true),app:'store-inventory',appVersion:'test-018',
+ return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:listName(true),app:'store-inventory',appVersion:'test-019',
   worker:{letter:w.letter,name:w.name},createdAt:new Date(now).toISOString(),
   range:{from:new Date(Math.min(...times)).toISOString(),to:new Date(Math.max(...times)).toISOString()},
   buildings:[...new Set(items.map(i=>i.origin).filter(Boolean))],count:items.length,photoCount:pc,csv:csvOf(items),items:its};
@@ -3473,6 +3585,256 @@ async function onFile(e){
 $('#camIn').addEventListener('change',onFile);
 $('#pickIn').addEventListener('change',onFile);
 
+/* ---------- scanning tags ----------
+ The phone's own QR reader (BarcodeDetector, on Android Chrome) when it has one; otherwise jsQR, a small
+ reader kept in jsqr.js and loaded only when needed (saved on the phone for offline use). */
+const scan={stream:null,timer:0,busy:false,det:null,msg:'',err:false,said:0};
+let itemId=null,itemFrom='home',scanHit=null,rl=null;
+function jsqrReady(){
+ if(window.jsQR)return Promise.resolve(window.jsQR);
+ if(!jsqrReady.p)jsqrReady.p=new Promise((res,rej)=>{const s=document.createElement('script');s.src='jsqr.js';
+  s.onload=()=>window.jsQR?res(window.jsQR):rej(new Error('jsQR missing'));s.onerror=()=>{jsqrReady.p=null;rej(new Error('jsQR load'));};document.head.appendChild(s);});
+ return jsqrReady.p;
+}
+async function detector(){
+ if(scan.det!==null)return scan.det;scan.det=false;
+ try{if('BarcodeDetector' in window){const f=await BarcodeDetector.getSupportedFormats();if(f.includes('qr_code'))scan.det=new BarcodeDetector({formats:['qr_code']});}}catch(e){}
+ return scan.det;
+}
+function grab(src,sw,sh,max,pad){
+ const k=Math.min(1,max/Math.max(sw,sh)),w=Math.round(sw*k),h=Math.round(sh*k),p=pad?Math.round(Math.max(w,h)*0.08):0;
+ const c=document.createElement('canvas');c.width=w+2*p;c.height=h+2*p;const x=c.getContext('2d',{willReadFrequently:true});
+ x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,p,p,w,h);return x.getImageData(0,0,c.width,c.height);
+}
+async function readFrame(v){
+ const det=await detector();
+ if(det){try{const r=await det.detect(v);return r.map(x=>x.rawValue);}catch(e){}}
+ const jsQR=await jsqrReady();const img=grab(v,v.videoWidth,v.videoHeight,720,false);const r=jsQR(img.data,img.width,img.height,{inversionAttempts:'dontInvert'});
+ return r?[r.data]:[];
+}
+async function readPicture(im){
+ const out=[];const det=await detector();
+ if(det){try{(await det.detect(im)).forEach(x=>out.push(x.rawValue));}catch(e){}}
+ if(out.length)return out;
+ let jsQR=null;try{jsQR=await jsqrReady();}catch(e){return out;}
+ const W=im.naturalWidth||im.width,H=im.naturalHeight||im.height;
+ for(const max of [1000,1600,600,2400]){const img=grab(im,W,H,max,true);const r=jsQR(img.data,img.width,img.height,{inversionAttempts:'attemptBoth'});if(r&&r.data){out.push(r.data);break;}}
+ return out;
+}
+function scanSay(t,err){scan.msg=t;scan.err=!!err;const m=$('#scanMsg');if(m){m.textContent=t;m.classList.toggle('bad',!!err);}}
+function scanStop(){clearTimeout(scan.timer);scan.timer=0;if(scan.stream){try{scan.stream.getTracks().forEach(t=>t.stop());}catch(e){}scan.stream=null;}}
+async function scanStart(){
+ const v=$('#scanVid');if(!v)return;
+ if(scan.stream){v.srcObject=scan.stream;v.play().catch(()=>{});scanLoop();return;}
+ if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){scanSay("This phone can't show the camera here. Tap “Take a picture of the tag” below.",true);return;}
+ scanSay('Starting the camera…');
+ try{
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  if(screen!=='scan'||scan.stream){st.getTracks().forEach(t=>t.stop());return;}
+  scan.stream=st;const v2=$('#scanVid');if(v2){v2.srcObject=st;try{await v2.play();}catch(e){}}
+  scanSay('Point the camera at the square code on the tag.');scanLoop();
+  if(!(await detector()))jsqrReady().catch(()=>scanSay("The tag reader didn't load. Connect to the internet once, then try again.",true));
+ }catch(e){
+  scanSay(e&&(e.name==='NotAllowedError'||e.name==='SecurityError')?"The camera isn't allowed for this app. Tap “Take a picture of the tag” below, or allow the camera in the phone's settings.":"The camera didn't start. Tap “Take a picture of the tag” below.",true);
+ }
+}
+function scanLoop(){
+ clearTimeout(scan.timer);
+ scan.timer=setTimeout(async()=>{
+  if(screen!=='scan'||!scan.stream)return;
+  const v=$('#scanVid');
+  if(v&&v.readyState>=2&&v.videoWidth&&!scan.busy){
+   scan.busy=true;let done=false;
+   try{for(const c of await readFrame(v)){if(handleCode(c)){done=true;break;}}}catch(e){}
+   scan.busy=false;if(done)return;
+  }
+  scanLoop();
+ },200);
+}
+/* One code from the camera or a picture. Returns true when it opened something. */
+function handleCode(raw){
+ const r=readTag(raw);
+ if(!r){if(Date.now()-scan.said>2500){scan.said=Date.now();scanSay("That code isn't one of the store's tags.",true);}return false;}
+ try{if(navigator.vibrate)navigator.vibrate(80);}catch(e){}
+ scanStop();
+ if(r.kind!=='locked'){const it=S.items.find(i=>i.id===r.id);if(it){openItem(it.id,'scan');return true;}}
+ scanHit=r;go('scanmiss');return true;
+}
+async function onScanFile(e){
+ const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+ scanSay('Reading the picture…');
+ let im;try{im=(await loadImg(f)).im;}catch(err){scanSay("That picture couldn't be opened. Try again.",true);return;}
+ let codes=[];try{codes=await readPicture(im);}catch(err){}
+ if(!codes.length){scanSay('No tag code found in that picture. Take it again a little closer, with the square code filling most of the picture.',true);return;}
+ for(const c of codes)if(handleCode(c))return;
+}
+function openItem(id,from){itemId=id;itemFrom=from||screen;go('item');}
+
+/* ---------- one item's full entry ---------- */
+function factsHtml(it){
+ const row=(k,v)=>v||v===0?`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`:'';
+ const st=statusOf(it.status);
+ const det=Object.entries(it.fields||{}).filter(([,v])=>v).map(([k,v])=>{const f=template(it).find(x=>x.k===k);return [f?f.l:k,v];}).concat((it.extra||[]).filter(x=>x.value).map(x=>[x.label,x.value]));
+ return `<dl class="facts">${row('Kind',catLabel(it))}${row('Status',st?st[1]:'')}${row('Condition',it.cond)}${row('How many',it.qty)}${row('Price',it.price?fmtPrice(it.price):'')}
+  ${row('Kept at',[BLDG[it.locB]||it.locB,it.loc].filter(Boolean).join(', '))}${row('Collections',(it.cols||[]).join(', '))}${det.map(d=>row(d[0],d[1])).join('')}${row('Notes',it.notes)}</dl>`;
+}
+function maker(it){return (it.history&&it.history[0]&&it.history[0].w)||it.worker;}
+function recordHtml(it){
+ return `<div class="section"><details class="rec"><summary>Item record</summary>
+   <div class="stack" style="gap:8px">
+    <div><div class="label">Permanent ID</div><div class="mono">${esc(it.id)}</div></div>
+    <div><div class="label">Made</div><div>${esc(fmtTime(ulidTime(it.id)))} by ${esc(maker(it))}, in ${esc(BLDG[(it.prevSkus&&it.prevSkus.length?(it.prevSkus[0].split('-')[2]):it.origin)]||it.origin)}</div></div>
+    ${(it.prevSkus||[]).length?`<div><div class="label">Earlier labels</div><div class="mono">${it.prevSkus.map(esc).join('<br>')}</div></div>`:''}
+    <div><div class="label">History</div><div class="hist">${(it.history||[]).slice().reverse().map(h=>`<div>${esc(fmtTime(h.t))} · ${esc(h.w)} · ${esc(h.what)}</div>`).join('')}</div></div>
+   </div></details></div>`;
+}
+function vItem(){
+ const it=S.items.find(i=>i.id===itemId);
+ if(!it)return `${header('Item','itemback')}<div class="stack"><div class="empty">This item is no longer on this phone.</div><button class="btn huge primary" data-act="scan">Scan a tag</button></div>`;
+ const fromImport=it.imp&&it.imp.u===it.updated;
+ return `${header('Item','itemback')}
+ <div class="stack">
+  <div class="tag"><span class="hole"></span><span><span class="sub">${esc(it.title||'(no title yet)')}</span><br><span class="sku">${esc(it.sku)}</span></span></div>
+  ${fromImport?`<div class="ok">From ${esc(it.imp.from)}'s inventory list ${esc(it.imp.list)}.</div>`:''}
+  ${it.photos.length?`<div class="photos">${it.photos.map((p,i)=>`<div class="photo ${i===0?'main':''}"><img src="${p.full}" alt="Photo ${i+1}"></div>`).join('')}</div>`:`<div class="empty">No photo yet</div>`}
+  <div class="section">${factsHtml(it)}</div>
+  <button class="btn huge primary" data-act="itemedit">Edit this item</button>
+  <button class="btn huge" data-act="relabel" data-id="${esc(it.id)}"><span class="stackbtn">Change label<small>Item moved? Give it a new label</small></span></button>
+  <button class="btn huge" data-act="printtag" data-id="${esc(it.id)}"><span class="stackbtn">Print tag<small>QR code and label</small></span></button>
+  ${recordHtml(it)}
+  <button class="btn" data-act="scan">Scan another tag</button>
+ </div>`;
+}
+function vScan(){
+ return `${header('Scan a tag','home')}
+ <div class="stack">
+  <div class="scanbox"><video id="scanVid" playsinline muted autoplay></video><div class="aim" aria-hidden="true"></div></div>
+  <p id="scanMsg" class="scanmsg${scan.err?' bad':''}" aria-live="polite">${esc(scan.msg||'Starting the camera…')}</p>
+  <button class="btn huge" data-act="scanphoto"><span class="stackbtn">Take a picture of the tag<small>If the camera above doesn't work</small></span></button>
+  <button class="btn quiet" data-act="scanpick">Choose a picture already on the phone</button>
+ </div>`;
+}
+function vScanMiss(){
+ const r=scanHit||{};
+ const again=`<button class="btn huge primary" data-act="scan">Scan another tag</button>`;
+ if(r.kind==='locked')return `${header('Store tag','home')}
+ <div class="stack"><div class="notice">This looks like one of the store's tags, but this phone can't open it. It was printed on a phone with a different tag word, or the code is damaged. Type that phone's tag word on this phone (Settings, Tag word), then scan again.</div>${again}<button class="btn" data-act="admin">Open Settings</button></div>`;
+ const i=r.info;
+ return `${header(i?'Tag details':'Store tag','home')}
+ <div class="stack">
+  ${i?`<div class="tag"><span class="hole"></span><span><span class="sub">${esc(i.title||'(no title)')}</span><br><span class="sku">${esc(i.sku)}</span></span></div>
+  <div class="section"><dl class="facts">${[['Price',i.price],['Condition',i.cond],['Kept at',i.kept]].concat(i.details.map(d=>{const k=d.indexOf(': ');return k>0?[d.slice(0,k),d.slice(k+2)]:['Detail',d];})).filter(x=>x[1]).map(x=>`<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl></div>`:''}
+  <div class="notice">${i?"This item isn't on this phone yet, so its photos and other details aren't here.":"This item isn't on this phone yet."} Import the inventory list from the phone that made it, then scan the tag again.</div>
+  <button class="btn huge" data-act="import"><span class="stackbtn">Import a report<small>Another worker's inventory list</small></span></button>
+  ${again}
+ </div>`;
+}
+
+/* ---------- change label ----------
+ The permanent ID never changes. The label (SKU) is reissued from the item's kind, the building it is in now
+ and the worker making the change. The old label goes into the item's history and its list of earlier labels. */
+function relabelSheet(){
+ const it=S.items.find(i=>i.id===rl.id);if(!it){closeSheet();return;}
+ const w=S.worker?S.worker.letter:it.worker;
+ const k=[it.cat,it.sub||'000',rl.b,w].join('-');
+ const same=!!it.sku&&it.sku.slice(0,-5)===k;
+ const nxt=same?it.sku:k+'-'+String((S.counters[k]||0)+1).padStart(4,'0');
+ sheetYes=null;
+ const s=$('#sheet');s.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-labelledby="rlh">
+  <h2 id="rlh">Change label</h2>
+  <div><div class="label">LABEL NOW</div><div class="skuline">${esc(it.sku)}</div></div>
+  <div class="field"><span>Where is it now?</span>${chipRow('rlb',Object.entries(BLDG),rl.b)}</div>
+  <div><div class="label">LABELED BY</div><div>${esc(workerName())}</div></div>
+  <div class="tag"><span class="hole"></span><span><span class="sub">${same?'This is already its label':'New label'}</span><br><span class="sku">${esc(nxt)}</span></span></div>
+  <div class="explain"><div><b>Permanent ID:</b> the item's identity. It never changes. The QR code holds it, so the item's tag keeps opening this item.</div><div><b>Label (SKU):</b> the item's address: kind, building and who labeled it. Give it a new label when the item moves.</div></div>
+  <button class="btn huge primary" data-act="rlok"${same?' disabled':''}>Give it the new label</button>
+  <button class="btn" data-act="sheetno">Go back</button></div>`;
+ s.hidden=false;
+}
+function doRelabel(){
+ const it=S.items.find(i=>i.id===rl.id);if(!it){closeSheet();return;}
+ const w=S.worker?S.worker.letter:it.worker,old=it.sku,k=[it.cat,it.sub||'000',rl.b,w].join('-');
+ if(old&&old.slice(0,-5)===k){closeSheet();return;}
+ const n=(S.counters[k]||0)+1;S.counters[k]=n;
+ it.origin=rl.b;it.locB=rl.b;it.worker=w;it.sku=k+'-'+String(n).padStart(4,'0');
+ if(old)it.prevSkus=(it.prevSkus||[]).concat([old]);
+ touchItem(it,'Label changed from '+old+' to '+it.sku+' (now in '+(BLDG[rl.b]||rl.b)+')');
+ persist();
+ if(draft&&draft.id===it.id)draft=Object.assign(clone(it),{isNew:false,dirty:false,statusSet:true});
+ render();
+ const s=$('#sheet');s.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-labelledby="rldone">
+  <h2 id="rldone">New label</h2>
+  <div class="tag"><span class="hole"></span><span><span class="sub">${esc(it.title||'(no title yet)')}</span><br><span class="sku">${esc(it.sku)}</span></span></div>
+  <p>The old label was <span class="mono">${esc(old)}</span>. Print a new tag so the printed label matches. If its shelf, bin or box changed too, tap Edit.</p>
+  <button class="btn huge primary" data-act="printtag" data-id="${esc(it.id)}"><span class="stackbtn">Print the new tag<small>QR code and label</small></span></button>
+  <button class="btn" data-act="sheetno">Done</button></div>`;
+ s.hidden=false;
+}
+
+/* ---------- import a report ----------
+ Loads another worker's inventory list (the report page from "Send inventory list", or its data as .json)
+ so this phone holds their items too and can open their tags. Matched by permanent ID: a newer edit replaces
+ an older one, an older or equal one changes nothing, so importing the same report twice changes nothing. */
+function infoSheet(title,body,more){sheetYes=null;const s=$('#sheet');s.innerHTML=`<div class="card" role="dialog" aria-modal="true"><h2>${esc(title)}</h2>${body?`<p>${body}</p>`:''}${more||''}<button class="btn huge ${more?'':'primary'}" data-act="sheetno">Done</button></div>`;s.hidden=false;}
+function imgFrom(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
+const PHOTO_RE=/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+async function fromBundle(x){
+ if(!x||typeof x.id!=='string'||!ULID_RE.test(x.id))return null;
+ const str=(v,max)=>String(v==null?'':v).slice(0,max||2000);
+ const time=(n,iso)=>{const t=typeof n==='number'?n:Date.parse(iso);return isFinite(t)&&t>0?t:null;};
+ const code=(v,re,dflt)=>{v=str(v,8).toUpperCase();return re.test(v)?v:dflt;};
+ const photos=[];
+ for(const p of (Array.isArray(x.photos)?x.photos:[]).slice(0,40)){const d=p&&(p.data||p.full);if(typeof d!=='string'||!PHOTO_RE.test(d))continue;
+  let thumb=d;try{thumb=shrink(await imgFrom(d),240,.6);}catch(e){}photos.push({full:d,thumb});}
+ const fields={};if(x.fields&&typeof x.fields==='object')for(const k of Object.keys(x.fields).slice(0,40))if(/^[\w-]{1,40}$/.test(k))fields[k]=str(x.fields[k],500);
+ const extra=(Array.isArray(x.extra)?x.extra:[]).slice(0,40).filter(e=>e&&e.label).map(e=>({label:str(e.label,80),value:str(e.value,1000)}));
+ const history=(Array.isArray(x.history)?x.history:[]).slice(-200).filter(h=>h&&typeof h.t==='number').map(h=>({t:h.t,w:str(h.w,3),what:str(h.what,300)}));
+ const updated=time(x.updated,x.updatedAt)||ulidTime(x.id);
+ return {id:x.id,sku:str(x.sku,40),cat:code(x.cat,/^[A-Z0-9]{2,4}$/,'OTH'),sub:code(x.sub,/^([A-Z0-9]{2,4})?$/,''),origin:code(x.origin,/^[A-Z]{1,3}$/,'BB'),
+  worker:code(x.worker,/^[A-Z]$/,'X'),title:str(x.title,300),price:str(x.price,30),cond:str(x.cond,40),qty:Math.max(1,Math.min(99999,parseInt(x.qty,10)||1)),
+  locB:code(x.locB,/^[A-Z]{1,3}$/,'BB'),loc:str(x.loc,200),cols:(Array.isArray(x.cols)?x.cols:[]).slice(0,30).map(c=>str(c,80)).filter(Boolean),notes:str(x.notes,5000),
+  status:str(x.status,20),statusLabel:str(x.statusLabel,60),catName:str(x.catName,60),subName:str(x.subName,60),
+  photos,fields,extra,created:time(x.created,x.createdAt)||ulidTime(x.id),updated,history,
+  prevSkus:(Array.isArray(x.prevSkus)?x.prevSkus:[]).slice(0,50).map(v=>str(v,40))};
+}
+function adopt(it){
+ /* make sure this phone knows the item's category, subcategory, status and collections, and that its own
+ running numbers never hand out a label the other phone already used */
+ if(!catOf(it.cat)){S.customCats.push({code:it.cat,name:it.catName||it.cat});}
+ if(it.sub&&!subOf(it.cat,it.sub))(S.customSubs[it.cat]=S.customSubs[it.cat]||[]).push({code:it.sub,name:it.subName||it.sub});
+ if(!statusOf(it.status)){const byName=statuses().find(s=>s[1].toLowerCase()===(it.statusLabel||'').toLowerCase());it.status=byName?byName[0]:it.statusLabel?addStatus(it.statusLabel):'photo';}
+ for(const c of it.cols)if(!S.collections.includes(c))S.collections.push(c);
+ for(const s of [it.sku].concat(it.prevSkus)){const m=String(s||'').match(/^(.+)-(\d{4,})$/);if(m){const n=+m[2];if(!(S.counters[m[1]]>=n))S.counters[m[1]]=n;}}
+ delete it.statusLabel;delete it.catName;delete it.subName;
+}
+async function importFile(f){
+ infoSheet('Reading the list…','',' ');
+ let b=null;
+ try{const text=await f.text();
+  if(/^\s*\{/.test(text))b=JSON.parse(text);
+  else{const doc=new DOMParser().parseFromString(text,'text/html');const el=doc.getElementById('bundle-data');if(el)b=JSON.parse(el.textContent);}
+ }catch(e){b=null;}
+ if(!b||b.kind!=='store-inventory-bundle'||!Array.isArray(b.items)){infoSheet("That file isn't an inventory list from this app.",'Pick the report page (the file ending in .html) that came from “Send inventory list”.');return;}
+ let added=0,updated=0,same=0,bad=0;const now=Date.now();
+ const who=b.worker&&(b.worker.name||b.worker.letter)?String(b.worker.name||'Worker '+b.worker.letter).slice(0,40):'another phone';
+ for(const x of b.items.slice(0,5000)){
+  let it=null;try{it=await fromBundle(x);}catch(e){}
+  if(!it){bad++;continue;}
+  const i=S.items.findIndex(o=>o.id===it.id);
+  if(i>=0&&S.items[i].updated>=it.updated){same++;continue;}
+  adopt(it);it.imp={from:who,list:String(b.listName||'').slice(0,40),at:now,u:it.updated};
+  if(i>=0){S.items[i]=it;updated++;}else{S.items.push(it);added++;}
+ }
+ if(added||updated)persist();
+ const parts=[];if(added)parts.push(added+' new on this phone');if(updated)parts.push(updated+' updated with newer changes');if(same)parts.push(same+' already up to date');if(bad)parts.push(bad+' could not be read');
+ infoSheet(added||updated?'List imported':'Nothing new in this list',esc('From '+who+(b.listName?', list '+b.listName:'')+'. ')+esc(parts.join(', ')||'It had no items')+'.',(added||updated)?`<button class="btn huge primary" data-act="sheethome">Show the items</button>`:'');
+ if(screen==='item'||screen==='home')render();
+}
+$('#impIn').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)importFile(f);});
+$('#scanCam').addEventListener('change',onScanFile);
+$('#scanPick').addEventListener('change',onScanFile);
+document.addEventListener('visibilitychange',()=>{if(screen!=='scan')return;if(document.visibilityState==='hidden')scanStop();else scanStart();});
+
 /* ---------- save ---------- */
 function saveDraft(){
  const d=draft,now=Date.now(),w=S.worker?S.worker.letter:d.worker;
@@ -3484,7 +3846,7 @@ function saveDraft(){
  if(d.isNew){d.id=ulid(now);d.created=now;}
  d.updated=now;d.history=d.history||[];d.history.push({t:now,w,what});
  d.title=d.title.trim();d.price=String(d.price||'').trim();d.extra=d.extra.filter(x=>x.label);
- const item={};for(const key of ['id','sku','cat','sub','origin','worker','title','price','cond','qty','locB','loc','cols','notes','status','photos','fields','extra','created','updated','history'])item[key]=d[key];
+ const item={};for(const key of ['id','sku','cat','sub','origin','worker','title','price','cond','qty','locB','loc','cols','notes','status','photos','fields','extra','created','updated','history','prevSkus','imp'])if(d[key]!==undefined)item[key]=d[key];
  if(!d.isNew){const old=S.items.find(i=>i.id===d.id);if(old&&old.example)item.example=true;}
  const idx=S.items.findIndex(i=>i.id===item.id);if(idx>=0)S.items[idx]=item;else S.items.push(item);
  S.lastOrigin=d.locB;persist();
@@ -3504,7 +3866,21 @@ document.addEventListener('click',e=>{
   case 'setworker':S.worker={name:b.dataset.n,letter:b.dataset.l};persist();go('home');break;
   case 'setworker2':S.worker={name:v==='D'?'Dad':'Joshua',letter:v};persist();render();toast('Labels will now use '+v);break;
   case 'settings':go('settings');break;
-  case 'printtag':{if(screen==='edit'&&draft&&draft.dirty){toast('Tap Save first, then print the tag.');break;}
+  case 'scan':scan.msg='';scan.err=false;go('scan');break;
+  case 'scanphoto':$('#scanCam').click();break;
+  case 'scanpick':$('#scanPick').click();break;
+  case 'itemback':go(itemFrom==='scan'||itemFrom==='scanmiss'||itemFrom==='item'?'home':itemFrom);break;
+  case 'itemedit':{const it=S.items.find(i=>i.id===itemId);if(!it)break;draft=Object.assign(clone(it),{isNew:false,dirty:false,statusSet:true});go('edit');break;}
+  case 'relabel':{if(screen==='edit'&&draft&&draft.dirty){toast('Tap Save first, then change the label.');break;}
+   const it=S.items.find(x=>x.id===b.dataset.id);if(!it)break;rl={id:it.id,b:it.locB||it.origin||'BB'};relabelSheet();break;}
+  case 'rlb':if(rl){rl.b=v;relabelSheet();}break;
+  case 'rlok':doRelabel();break;
+  case 'import':closeSheet();$('#impIn').click();break;
+  case 'sheethome':closeSheet();tab='all';search='';go('home');break;
+  case 'tagcodeok':{const w=(newText.tagcode||'').trim();if(w.length<4){toast('Use at least 4 letters or numbers');break;}
+   if(w===curWord()){toast('That word is already in use');break;}
+   confirmSheet('Use “'+w+'” as the tag word on this phone? Type the same word on every worker’s phone, or tags printed here won’t open there.','Use this word',()=>{(S.tagCodes=S.tagCodes||[]).push({code:w,t:Date.now()});newText.tagcode='';persist();closeMic();render();toast('New tags will use “'+w+'”');});break;}
+  case 'printtag':{if(!$('#sheet').hidden)closeSheet();if(screen==='edit'&&draft&&draft.dirty){toast('Tap Save first, then print the tag.');break;}
    const it=S.items.find(x=>x.id===b.dataset.id);if(!it)break;tagItem=clone(it);tagFrom=screen;go('tag');break;}
   case 'tagback':go(tagFrom||'home');break;
   case 'tagsize':S.tagSize=v;persist();render();break;
@@ -3624,7 +4000,7 @@ document.addEventListener('input',e=>{
   const tmp=document.createElement('div');tmp.innerHTML=vHome();const nr=tmp.querySelector('.rows');if(rows&&nr)rows.replaceWith(nr);const h2=document.querySelector('#app h2'),nh=tmp.querySelector('h2');if(h2&&nh)h2.replaceWith(nh);window.scrollTo(0,y);return;}
  if(k==='letter'){const L=val.toUpperCase().replace(/[^A-Z]/g,'').slice(0,1);el.value=L;if(L){S.worker={name:L==='D'?'Dad':L==='J'?'Joshua':'Worker '+L,letter:L};persist();}return;}
  if(k==='newcat'||k==='newsub'){newText[k]=val;const p=$('#codePrev');if(p)p.innerHTML=codePreview(k);return;}
- if(k==='newcol'||k==='newx'||k==='newst'||k==='adm'||k==='rep'){newText[k]=val;return;}
+ if(k==='newcol'||k==='newx'||k==='newst'||k==='adm'||k==='rep'||k==='tagcode'){newText[k]=val;return;}
  if(k==='repname'){repName=val;return;}
  if(!draft)return;
  if(k==='title')draft.title=val;
@@ -3638,7 +4014,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter')return;const k=e.target.dataset&&e.target.dataset.key;
- const map={newcat:'addcatok',newsub:'addsubok',newcol:'addcolok',newx:'addxok',newst:'addstok',adm:'admok'};
+ const map={newcat:'addcatok',newsub:'addsubok',newcol:'addcolok',newx:'addxok',newst:'addstok',adm:'admok',tagcode:'tagcodeok'};
  if(map[k]){e.preventDefault();const b=document.querySelector('[data-act="'+map[k]+'"]');if(b)b.click();}
 });
 
@@ -3666,7 +4042,7 @@ function closeMic(){const el=fieldEl();if(el)el.classList.remove('talking');mic.
 function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 /* iPhone notes: talking needs Siri turned on, and Apple has said it may not work in home screen apps at all.
    Safari on iPhone also ends a talking session on its own after a pause, so we start it again while the person is still talking. */
-const TALK_KEY='store-inventory-talk-crash',APPV='test-018';
+const TALK_KEY='store-inventory-talk-crash',APPV='test-019';
 function talkBroken(){try{return localStorage.getItem(TALK_KEY)===APPV;}catch(e){return false;}}
 function talkMark(on){try{if(on)sessionStorage.setItem(TALK_KEY,'1');else sessionStorage.removeItem(TALK_KEY);}catch(e){}}
 /* If the app reloaded while talking was starting (seen on some iPhones), switch talking off until the next version. */
