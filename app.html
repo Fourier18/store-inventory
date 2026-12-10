@@ -145,6 +145,9 @@ input.talking,textarea.talking,.ed.talking{border-color:var(--accent);box-shadow
 .iosban{margin:0 0 14px;display:flex;flex-direction:column;gap:12px}
 .iosban .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .iosban .btn{min-height:60px;font-size:19px}
+.impsum{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-size:19px}
+.implist summary{font-weight:700;cursor:pointer;padding:6px 0}
+.implist ul{margin:6px 0 0;padding-left:1.1em;display:flex;flex-direction:column;gap:6px;font-size:17px}
 .notice{border-radius:14px;padding:12px 14px;background:var(--warn-soft);color:var(--warn);font-size:17px;font-weight:700}
 .ok{border-radius:14px;padding:12px 14px;background:var(--accent-soft);color:var(--ink);font-size:17px}
 
@@ -247,7 +250,8 @@ details.rec summary{min-height:56px;display:flex;align-items:center;font-weight:
 <input id="pickIn" class="vh" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
 <input id="scanCam" class="vh" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
 <input id="scanPick" class="vh" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
-<input id="impIn" class="vh" type="file" accept=".html,.htm,.json,text/html,application/json" tabindex="-1" aria-hidden="true">
+<input id="impIn" class="vh" type="file" multiple accept=".html,.htm,.json,text/html,application/json" tabindex="-1" aria-hidden="true">
+<input id="restIn" class="vh" type="file" multiple accept=".html,.htm,.json,text/html,application/json" tabindex="-1" aria-hidden="true">
 
 <template id="bundleTpl"><style>
 :root{--bg:#EEF1EF;--surface:#fff;--ink:#101916;--ink-2:#44524C;--line:#C5CFCA;--accent:#0B5E50;--accent-ink:#fff;--tag:#D9B98A;color-scheme:light dark}
@@ -336,7 +340,7 @@ var w=D.worker||{};
 var base=D.listName||('inventory-'+(w.letter||'X')+'-'+String(D.createdAt).slice(0,10));
 $('#ttl').textContent='Inventory list '+base;
 var from=day(D.range.from),to=day(D.range.to);
-$('#meta').innerHTML='<span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+(w.letter||''))+'</span><span><b>'+D.count+'</b> item'+(D.count===1?'':'s')+'</span><span><b>'+D.photoCount+'</b> photo'+(D.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc((D.buildings||[]).map(function(b){return BN[b]||b;}).join(', '))+'</span><span>App '+esc(D.appVersion)+'</span>';
+$('#meta').innerHTML='<span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+(w.letter||''))+'</span><span><b>'+esc(D.count)+'</b> item'+(D.count===1?'':'s')+'</span><span><b>'+esc(D.photoCount)+'</b> photo'+(D.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc((D.buildings||[]).map(function(b){return BN[b]||b;}).join(', '))+'</span><span>App '+esc(D.appVersion)+'</span>';
 $('#foot').textContent='List '+base+' (report '+D.bundleId+'), made '+when(D.createdAt)+'. Each item keeps its permanent ID, so the master inventory can take this file in more than once without making copies.';
 var cats={},sts={};D.items.forEach(function(i){cats[i.catName||'Other']=1;sts[i.statusLabel]=1;});
 $('#cat').innerHTML='<option value="">All categories</option>'+Object.keys(cats).sort().map(function(c){return '<option>'+esc(c)+'</option>';}).join('');
@@ -363,7 +367,7 @@ function draw(){
  $('#count').textContent='Showing '+list.length+' of '+D.items.length;
  $('#cards').innerHTML=list.length?list.map(function(i){
   var idx=D.items.indexOf(i),p=i.photos||[];
-  var ph=p.length?'<button class="ph" data-i="'+idx+'" aria-label="Show photos"><img src="'+p[0].data+'" alt=""><span>'+p.length+'</span></button>':'<div class="ph">No photo</div>';
+  var ph=p.length?'<button class="ph" data-i="'+idx+'" aria-label="Show photos"><img src="'+esc(p[0].data)+'" alt=""><span>'+p.length+'</span></button>':'<div class="ph">No photo</div>';
   return '<div class="card">'+ph+'<div>'+info(i)+'</div></div>';}).join(''):'<div class="empty">Nothing matches.</div>';
 }
 ['q','cat','st'].forEach(function(id){$('#'+id).addEventListener('input',draw);});
@@ -2893,6 +2897,9 @@ const $=s=>document.querySelector(s);
 function fmtPrice(v){v=String(v==null?'':v).trim();if(/^\d+(\.\d{1,2})?$/.test(v))return '$'+v;return v;}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone=o=>JSON.parse(JSON.stringify(o));
+/* A photo is shown only if it is a plain image picture (data:image/...;base64). Anything else shows nothing. */
+const IMG_RE=/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const safeImg=u=>typeof u==='string'&&IMG_RE.test(u)?u:'';
 function allCats(){return CATS.map(c=>({code:c.code,name:c.name,subs:c.subs.map(([code,name])=>({code,name})).concat((S.customSubs[c.code]||[]))})).concat(S.customCats.map(c=>({code:c.code,name:c.name,custom:true,subs:S.customSubs[c.code]||[]})));}
 function statuses(){return STATUS.concat((S.customStatuses||[]).map(x=>[x.code,x.name,x.name]));}
 function statusOf(k){return statuses().find(x=>x[0]===k);}
@@ -2951,7 +2958,7 @@ function iosBanner(){
 function render(top){
  const y=window.scrollY;
  const app=$('#app');
- app.innerHTML=({setup:vSetup,home:vHome,edit:vEdit,cat:vCat,sub:vSub,saved:vSaved,settings:vSettings,admin:vAdmin,report:vReport,export:vExport,tag:vTag,scan:vScan,scanmiss:vScanMiss,item:vItem})[screen]();
+ app.innerHTML=({setup:vSetup,home:vHome,edit:vEdit,cat:vCat,sub:vSub,saved:vSaved,settings:vSettings,admin:vAdmin,report:vReport,export:vExport,backup:vBackup,tag:vTag,scan:vScan,scanmiss:vScanMiss,item:vItem})[screen]();
  {const ban=iosBanner();if(ban){const h=app.querySelector('.top');if(h)h.insertAdjacentHTML('afterend',ban);else app.insertAdjacentHTML('afterbegin',ban);}}
  upgradeFields(app);
  if(screen==='tag')drawTagPreview();
@@ -2993,13 +3000,13 @@ function vHome(){
   <div class="rows">${list.length?list.map(rowHtml).join(''):`<div class="empty">${q?'Nothing matches that search.':'No items here yet. Tap “Add an item” to start.'}</div>`}</div>
  </div>
  <nav class="tabs" aria-label="Item status"${stl.length>4?` style="grid-template-columns:repeat(${stl.length+1},minmax(78px,1fr));overflow-x:auto"`:''}>
-  ${[['all','All',c.all]].concat(stl.map(s=>[s[0],s[2],c[s[0]]])).map(([k,l,n])=>`<button data-act="tab" data-v="${k}" aria-pressed="${tab===k}"><b>${n}</b>${l}</button>`).join('')}
+  ${[['all','All',c.all]].concat(stl.map(s=>[s[0],s[2],c[s[0]]])).map(([k,l,n])=>`<button data-act="tab" data-v="${esc(k)}" aria-pressed="${tab===k}"><b>${esc(n)}</b>${esc(l)}</button>`).join('')}
  </nav>`;
 }
 function rowHtml(i){
- const th=i.photos[0]?`<img src="${i.photos[0].thumb}" alt="">`:esc(i.cat||'?');
+ const th=i.photos[0]?`<img src="${esc(safeImg(i.photos[0].thumb||i.photos[0].full))}" alt="">`:esc(i.cat||'?');
  const st=statusOf(i.status);
- return `<button class="row" data-act="open" data-id="${i.id}"><span class="thumb">${th}</span><span class="txt"><span class="t">${esc(i.title||'(no title yet)')}</span><span class="s">${esc(i.sku)}</span><span><span class="pill">${esc(st?st[1]:'')}</span>${i.price?` <span class="pill">${esc(fmtPrice(i.price))}</span>`:''}${i.qty>1?` <span class="pill">×${i.qty}</span>`:''}${i.example?' <span class="pill ex">Example</span>':''}</span></span></button>`;
+ return `<button class="row" data-act="open" data-id="${esc(i.id)}"><span class="thumb">${th}</span><span class="txt"><span class="t">${esc(i.title||'(no title yet)')}</span><span class="s">${esc(i.sku)}</span><span><span class="pill">${esc(st?st[1]:'')}</span>${i.price?` <span class="pill">${esc(fmtPrice(i.price))}</span>`:''}${i.qty>1?` <span class="pill">×${esc(i.qty)}</span>`:''}${i.example?' <span class="pill ex">Example</span>':''}</span></span></button>`;
 }
 
 function tagHtml(d){
@@ -3040,7 +3047,7 @@ function lensHtml(d){
 function vEdit(){
  const d=draft, c=catOf(d.cat);
  const tf=template(d);
- const photos=d.photos.map((p,i)=>`<div class="photo ${i===0?'main':''}"><img src="${p.full}" alt="Photo ${i+1}"><button data-act="rmphoto" data-i="${i}">Remove</button></div>`).join('');
+ const photos=d.photos.map((p,i)=>`<div class="photo ${i===0?'main':''}"><img src="${esc(safeImg(p.full))}" alt="Photo ${i+1}"><button data-act="rmphoto" data-i="${i}">Remove</button></div>`).join('');
  return `${header(d.isNew?'New item':'Edit item','back',`<button class="roundsave" data-act="save" aria-label="Save item">Save</button>`)}
  ${tagHtml(d)}
  <div class="stack">
@@ -3059,7 +3066,7 @@ function vEdit(){
   <div class="section">
    ${textField('title','Name of the item',d.title,false,'e.g. Gibson Les Paul, 1978')}
    <div id="dup">${dupHtml(d)}</div>
-   ${tf.map(f=>f.o?`<div class="field"><span>${esc(f.l)}</span>${chipRow('fopt',f.o.map(o=>[o,o]),d.fields[f.k]||'',f.o.length===3?'three':'',`data-k="${f.k}"`)}</div>`:textField('f:'+f.k,f.l,d.fields[f.k]||'')).join('')}
+   ${tf.map(f=>f.o?`<div class="field"><span>${esc(f.l)}</span>${chipRow('fopt',f.o.map(o=>[o,o]),d.fields[f.k]||'',f.o.length===3?'three':'',`data-k="${esc(f.k)}"`)}</div>`:textField('f:'+f.k,f.l,d.fields[f.k]||'')).join('')}
    ${d.extra.map((x,i)=>textField('x:'+i,x.label,x.value)).join('')}
    ${addingX?`<div class="field"><span>Name of the new detail</span><div class="inline"><input type="text" autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-newx" name="inv-newx" data-key="newx" data-speak="New detail name" value="${esc(newText.newx||'')}" placeholder="e.g. Signed by"><button class="btn primary" data-act="addxok">Add</button></div></div>`:`<button class="btn quiet" data-act="addx">+ Add another detail</button>`}
   </div>
@@ -3073,7 +3080,7 @@ function vEdit(){
    <div class="label">HOW MANY</div>
    <div class="inline" style="align-items:center">
     <button class="btn" data-act="qty" data-d="-1" aria-label="One fewer" style="width:88px;font-size:32px">−</button>
-    <div style="flex:1;text-align:center;font-size:40px;font-weight:700" aria-live="polite">${d.qty}</div>
+    <div style="flex:1;text-align:center;font-size:40px;font-weight:700" aria-live="polite">${esc(d.qty)}</div>
     <button class="btn" data-act="qty" data-d="1" aria-label="One more" style="width:88px;font-size:32px">+</button>
    </div>
   </div>
@@ -3369,9 +3376,15 @@ function vAdmin(){
  <div class="stack">
   <button class="btn huge" data-act="report"><span class="stackbtn">Report a problem or idea<small>Goes straight to Joshua</small></span></button>
   <div class="section">
+   <div class="label">BACKUP</div>
+   <button class="btn huge" data-act="backup"><span class="stackbtn">Back up everything<small>Every item, photo and setting, in a file you keep off the phone</small></span></button>
+   <button class="btn huge" data-act="restore"><span class="stackbtn">Restore from a backup<small>Put a backup back on this phone</small></span></button>
+   <p class="hint">Make a backup now and then, and keep it in Google Drive or your email. If this phone is lost or broken, Restore from a backup on a new phone brings everything back. You see what it will add before anything changes.</p>
+  </div>
+  <div class="section">
    <div class="label">INVENTORY FROM OTHER PHONES</div>
    <button class="btn huge" data-act="import"><span class="stackbtn">Import a report<small>Another worker's inventory list</small></span></button>
-   <p class="hint">Pick the report page (the file ending in .html) that came from “Send inventory list”. Then their items and tags open on this phone too. Importing the same list again changes nothing. A newer change to an item replaces an older one.</p>
+   <p class="hint">Pick the report page (the file ending in .html) that came from “Send inventory list”. You see what it will add before anything changes. Then their items and tags open on this phone too. Importing the same list again changes nothing. A newer change to an item replaces an older one.</p>
   </div>
   <div class="section">
    <div class="label">CATEGORIES AND SUBCATEGORIES</div>
@@ -3411,7 +3424,7 @@ function vAdmin(){
   </div>
   <div class="section">
    <div class="label">ABOUT THIS APP</div>
-   <p><b>Version: Test 019</b></p>
+   <p><b>Version: Test 020</b></p>
    <a class="btn" href="release-notes.html"><span class="stackbtn">What's new<small>Every change, newest first</small></span></a>
    <p>Everything you add is saved on this phone and works without internet. Use “Send inventory list” to send a copy off the phone.</p>
    <p class="hint">Photos and talking work once the phone allows the camera and microphone. Google Lens opens from the share menu.</p>
@@ -3483,9 +3496,9 @@ async function reportPrint(){
  const day=t=>new Date(t).toLocaleDateString([],{year:'numeric',month:'short',day:'numeric'});
  const row=(k,v)=>v||v===0?'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>':'';
  const from=day(b.range.from),to=day(b.range.to);
- const head='<h1>'+esc('Inventory list '+b.listName)+'</h1><div class="rpm"><span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+w.letter)+'</span><span><b>'+b.count+'</b> item'+(b.count===1?'':'s')+'</span><span><b>'+b.photoCount+'</b> photo'+(b.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc(b.buildings.map(x=>BN[x]||x).join(', '))+'</span><span>App '+esc(b.appVersion)+'</span></div>';
+ const head='<h1>'+esc('Inventory list '+b.listName)+'</h1><div class="rpm"><span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+w.letter)+'</span><span><b>'+esc(b.count)+'</b> item'+(b.count===1?'':'s')+'</span><span><b>'+esc(b.photoCount)+'</b> photo'+(b.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc(b.buildings.map(x=>BN[x]||x).join(', '))+'</span><span>App '+esc(b.appVersion)+'</span></div>';
  const body=b.items.map((i,n)=>{const p=items[n].photos||[],sh=p.slice(0,MAX);
-  const ph=sh.length?sh.map(x=>'<img src="'+(x.thumb||x.full)+'" alt="">').join('')+(p.length>MAX?'<div class="more">+'+(p.length-MAX)+' more photo'+(p.length-MAX===1?'':'s')+'</div>':''):'<div class="none">No photo</div>';
+  const ph=sh.length?sh.map(x=>'<img src="'+esc(safeImg(x.thumb||x.full))+'" alt="">').join('')+(p.length>MAX?'<div class="more">+'+(p.length-MAX)+' more photo'+(p.length-MAX===1?'':'s')+'</div>':''):'<div class="none">No photo</div>';
   const det=Object.entries(i.fields||{}).filter(([,v])=>v).concat((i.extra||[]).filter(x=>x.value).map(x=>[x.label,x.value]));
   const kept=(BN[i.locB]||i.locB||'')+(i.loc?', '+i.loc:'');
   return '<div class="rpi"><div class="rpp'+(sh.length>1?' many':'')+'">'+ph+'</div><div class="rpx"><p class="t">'+esc(i.title||'(no name yet)')+'</p><span class="sku">'+esc(i.sku)+'</span><dl>'+
@@ -3535,23 +3548,24 @@ function csvOf(items){
  const q=v=>{v=String(v==null?'':v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
  const rows=items.map(i=>{const c=catOf(i.cat),s=subOf(i.cat,i.sub);
   const det=Object.entries(i.fields||{}).filter(([,v])=>v).map(([k,v])=>k+': '+v).concat(i.extra.filter(x=>x.value).map(x=>x.label+': '+x.value)).join('; ');
-  return [i.sku,i.id,i.title,c?c.name:'',s?s.name:'',i.cond,i.qty,i.price||'',i.origin,i.locB,i.loc,i.cols.join('; '),(statusOf(i.status)||[])[1],det,i.notes,i.worker,new Date(i.created).toISOString(),new Date(i.updated).toISOString()].map(q).join(',');});
+  return [i.sku,i.id,i.title,c?c.name:'',s?s.name:'',i.cond,i.qty,i.price||'',i.origin,i.locB,i.loc,i.cols.join('; '),(statusOf(i.status)||[])[1],det,i.notes,i.worker,isoT(i.created),isoT(i.updated)].map(q).join(',');});
  return cols.join(',')+'\n'+rows.join('\n')+'\n';
 }
 /* One self-contained HTML report per day. The page shows every item with its photos, and it
  carries the full data in <script id="bundle-data"> so a master inventory can import it.
  Import rule for the master: match on item id (permanent ULID); same id = update if
  updatedAt is newer, never a duplicate; the same bundleId imported twice changes nothing. */
-function bundleOf(items){
+function bundleOf(items,opt){
+ opt=opt||{};
  const w=S.worker||{letter:'X',name:''};const now=Date.now();let pc=0;
  const its=items.map(i=>{const c=catOf(i.cat),s=subOf(i.cat,i.sub),st=statusOf(i.status);const base=i.sku||i.id;
-  const o=Object.assign({},i,{photos:(i.photos||[]).map((p,n)=>{pc++;const m=(String(p.full).match(/^data:image\/(\w+)/)||[])[1]||'jpeg';return {name:base+'-'+(n+1)+'.'+(m==='jpeg'?'jpg':m),data:p.full};}),
-   catName:c?c.name:'',subName:s?s.name:'',statusLabel:st?st[1]:i.status,createdAt:new Date(i.created).toISOString(),updatedAt:new Date(i.updated).toISOString()});
-  delete o.isNew;delete o.dirty;delete o.statusSet;delete o.imp;return o;});
- const times=items.flatMap(i=>[i.created,i.updated]).filter(Boolean);
- return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:listName(true),app:'store-inventory',appVersion:'test-019',
+  const o=Object.assign({},i,{photos:(i.photos||[]).map((p,n)=>{pc++;const m=(String(p.full).match(/^data:image\/(\w+)/)||[])[1]||'jpeg';const o={name:base+'-'+(n+1)+'.'+(m==='jpeg'?'jpg':m),data:p.full};if(opt.backup&&p.thumb)o.thumb=p.thumb;return o;}),
+   catName:c?c.name:'',subName:s?s.name:'',statusLabel:st?st[1]:i.status,createdAt:isoT(i.created),updatedAt:isoT(i.updated)});
+  delete o.isNew;delete o.dirty;delete o.statusSet;if(!opt.backup)delete o.imp;return o;});
+ const times=items.flatMap(i=>[i.created,i.updated]).filter(okTime);if(!times.length)times.push(now);
+ return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:opt.name||listName(true),app:'store-inventory',appVersion:'test-020',
   worker:{letter:w.letter,name:w.name},createdAt:new Date(now).toISOString(),
-  range:{from:new Date(Math.min(...times)).toISOString(),to:new Date(Math.max(...times)).toISOString()},
+  range:{from:isoT(Math.min(...times)),to:isoT(Math.max(...times))},
   buildings:[...new Set(items.map(i=>i.origin).filter(Boolean))],count:items.length,photoCount:pc,csv:csvOf(items),items:its};
 }
 function bundleHtml(b){
@@ -3563,10 +3577,10 @@ async function saveFile(name,data,fallbackCsv){
  const type=name.endsWith('.csv')?'text/csv':name.endsWith('.html')?'text/html':name.endsWith('.png')?'image/png':'application/json';
  let file=null;try{file=new File([data],name,{type});}catch(e){}
  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
-  try{await navigator.share({files:[file],title:name});return;}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.share({files:[file],title:name});return true;}catch(e){if(e&&e.name==='AbortError')return false;}
  }
- try{const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);toast(IOS?'Saved '+name+'. It’s in the Files app, in Downloads.':'Saved '+name+' in Downloads');}
- catch(e){if(fallbackCsv){csvFallback=fallbackCsv;render();}else toast("Couldn't save the file here.");}
+ try{const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);toast(IOS?'Saved '+name+'. It’s in the Files app, in Downloads.':'Saved '+name+' in Downloads');return true;}
+ catch(e){if(fallbackCsv){csvFallback=fallbackCsv;render();}else toast("Couldn't save the file here.");return false;}
 }
 function dataUrlFile(u,name){const i=u.indexOf(',');const m=(u.slice(0,i).match(/data:([^;]+)/)||[])[1]||'image/jpeg';const bin=atob(u.slice(i+1));const a=new Uint8Array(bin.length);for(let j=0;j<bin.length;j++)a[j]=bin.charCodeAt(j);return new File([a],name,{type:m});}
 
@@ -3696,7 +3710,7 @@ function vItem(){
  <div class="stack">
   <div class="tag"><span class="hole"></span><span><span class="sub">${esc(it.title||'(no title yet)')}</span><br><span class="sku">${esc(it.sku)}</span></span></div>
   ${fromImport?`<div class="ok">From ${esc(it.imp.from)}'s inventory list ${esc(it.imp.list)}.</div>`:''}
-  ${it.photos.length?`<div class="photos">${it.photos.map((p,i)=>`<div class="photo ${i===0?'main':''}"><img src="${p.full}" alt="Photo ${i+1}"></div>`).join('')}</div>`:`<div class="empty">No photo yet</div>`}
+  ${it.photos.length?`<div class="photos">${it.photos.map((p,i)=>`<div class="photo ${i===0?'main':''}"><img src="${esc(safeImg(p.full))}" alt="Photo ${i+1}"></div>`).join('')}</div>`:`<div class="empty">No photo yet</div>`}
   <div class="section">${factsHtml(it)}</div>
   <button class="btn huge primary" data-act="itemedit">Edit this item</button>
   <button class="btn huge" data-act="relabel" data-id="${esc(it.id)}"><span class="stackbtn">Change label<small>Item moved? Give it a new label</small></span></button>
@@ -3771,66 +3785,236 @@ function doRelabel(){
  s.hidden=false;
 }
 
-/* ---------- import a report ----------
- Loads another worker's inventory list (the report page from "Send inventory list", or its data as .json)
- so this phone holds their items too and can open their tags. Matched by permanent ID: a newer edit replaces
- an older one, an older or equal one changes nothing, so importing the same report twice changes nothing. */
+/* ---------- import a report, or restore a backup ----------
+ Loads another worker's inventory list (the report page from "Send inventory list", or its data as .json),
+ or a backup from "Back up everything", so this phone holds those items too and can open their tags.
+ Nothing is saved until the person has seen a preview and tapped the button that adds the items.
+ Matched by permanent ID: a newer edit replaces an older one, an older or equal one changes nothing,
+ so importing the same report twice changes nothing. */
 function infoSheet(title,body,more){sheetYes=null;const s=$('#sheet');s.innerHTML=`<div class="card" role="dialog" aria-modal="true"><h2>${esc(title)}</h2>${body?`<p>${body}</p>`:''}${more||''}<button class="btn huge ${more?'':'primary'}" data-act="sheetno">Done</button></div>`;s.hidden=false;}
 function imgFrom(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
-const PHOTO_RE=/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-async function fromBundle(x){
+const PHOTO_RE=IMG_RE;
+/* A time from a file counts only between 2001 and tomorrow. Anything else (a far-future date that would
+ pin an item, or a date too big for the phone's calendar) falls back to the time inside the permanent ID. */
+const TIME_MIN=1e12;
+function okTime(t){return typeof t==='number'&&isFinite(t)&&t>=TIME_MIN&&t<=Date.now()+864e5;}
+function isoT(t){try{return new Date(t).toISOString();}catch(e){return '';}}
+async function fromBundle(x,keepImp){
  if(!x||typeof x.id!=='string'||!ULID_RE.test(x.id))return null;
  const str=(v,max)=>String(v==null?'':v).slice(0,max||2000);
- const time=(n,iso)=>{const t=typeof n==='number'?n:Date.parse(iso);return isFinite(t)&&t>0?t:null;};
+ const time=(n,iso)=>{const t=typeof n==='number'?n:Date.parse(iso);return okTime(t)?t:null;};
+ const born=Math.min(Math.max(ulidTime(x.id),TIME_MIN),Date.now());
  const code=(v,re,dflt)=>{v=str(v,8).toUpperCase();return re.test(v)?v:dflt;};
  const photos=[];
  for(const p of (Array.isArray(x.photos)?x.photos:[]).slice(0,40)){const d=p&&(p.data||p.full);if(typeof d!=='string'||!PHOTO_RE.test(d))continue;
-  let thumb=d;try{thumb=shrink(await imgFrom(d),240,.6);}catch(e){}photos.push({full:d,thumb});}
+  let thumb=null;
+  if(typeof p.thumb==='string'&&p.thumb.length<200000&&PHOTO_RE.test(p.thumb))thumb=p.thumb;
+  else{try{thumb=shrink(await imgFrom(d),240,.6);}catch(e){}}
+  if(!thumb||!PHOTO_RE.test(thumb))continue; /* a picture the phone can't open is left out */
+  photos.push({full:d,thumb});}
  const fields={};if(x.fields&&typeof x.fields==='object')for(const k of Object.keys(x.fields).slice(0,40))if(/^[\w-]{1,40}$/.test(k))fields[k]=str(x.fields[k],500);
  const extra=(Array.isArray(x.extra)?x.extra:[]).slice(0,40).filter(e=>e&&e.label).map(e=>({label:str(e.label,80),value:str(e.value,1000)}));
- const history=(Array.isArray(x.history)?x.history:[]).slice(-200).filter(h=>h&&typeof h.t==='number').map(h=>({t:h.t,w:str(h.w,3),what:str(h.what,300)}));
- const updated=time(x.updated,x.updatedAt)||ulidTime(x.id);
- return {id:x.id,sku:str(x.sku,40),cat:code(x.cat,/^[A-Z0-9]{2,4}$/,'OTH'),sub:code(x.sub,/^([A-Z0-9]{2,4})?$/,''),origin:code(x.origin,/^[A-Z]{1,3}$/,'BB'),
+ const history=(Array.isArray(x.history)?x.history:[]).slice(-200).filter(h=>h&&okTime(h.t)).map(h=>({t:h.t,w:str(h.w,3),what:str(h.what,300)}));
+ const updated=time(x.updated,x.updatedAt)||born;
+ const it={id:x.id,sku:str(x.sku,40),cat:code(x.cat,/^[A-Z0-9]{2,4}$/,'OTH'),sub:code(x.sub,/^([A-Z0-9]{2,4})?$/,''),origin:code(x.origin,/^[A-Z]{1,3}$/,'BB'),
   worker:code(x.worker,/^[A-Z]$/,'X'),title:str(x.title,300),price:str(x.price,30),cond:str(x.cond,40),qty:Math.max(1,Math.min(99999,parseInt(x.qty,10)||1)),
   locB:code(x.locB,/^[A-Z]{1,3}$/,'BB'),loc:str(x.loc,200),cols:(Array.isArray(x.cols)?x.cols:[]).slice(0,30).map(c=>str(c,80)).filter(Boolean),notes:str(x.notes,5000),
   status:str(x.status,20),statusLabel:str(x.statusLabel,60),catName:str(x.catName,60),subName:str(x.subName,60),
-  photos,fields,extra,created:time(x.created,x.createdAt)||ulidTime(x.id),updated,history,
+  photos,fields,extra,created:time(x.created,x.createdAt)||born,updated,history,
   prevSkus:(Array.isArray(x.prevSkus)?x.prevSkus:[]).slice(0,50).map(v=>str(v,40))};
+ if(keepImp&&x.imp&&typeof x.imp==='object')it.imp={from:str(x.imp.from,40),list:str(x.imp.list,40),at:okTime(x.imp.at)?x.imp.at:updated,u:typeof x.imp.u==='number'?x.imp.u:null};
+ return it;
+}
+/* the status an item will get on this phone, without changing anything: [code] if known, else the new status name */
+function statusPlan(it){
+ if(statusOf(it.status))return {code:it.status};
+ const byName=statuses().find(s=>s[1].toLowerCase()===(it.statusLabel||'').toLowerCase());
+ if(byName)return {code:byName[0]};
+ return it.statusLabel?{name:it.statusLabel}:{code:'photo'};
 }
 function adopt(it){
  /* make sure this phone knows the item's category, subcategory, status and collections, and that its own
  running numbers never hand out a label the other phone already used */
  if(!catOf(it.cat)){S.customCats.push({code:it.cat,name:it.catName||it.cat});}
  if(it.sub&&!subOf(it.cat,it.sub))(S.customSubs[it.cat]=S.customSubs[it.cat]||[]).push({code:it.sub,name:it.subName||it.sub});
- if(!statusOf(it.status)){const byName=statuses().find(s=>s[1].toLowerCase()===(it.statusLabel||'').toLowerCase());it.status=byName?byName[0]:it.statusLabel?addStatus(it.statusLabel):'photo';}
+ const sp=statusPlan(it);it.status=sp.code||addStatus(sp.name);
  for(const c of it.cols)if(!S.collections.includes(c))S.collections.push(c);
- for(const s of [it.sku].concat(it.prevSkus)){const m=String(s||'').match(/^(.+)-(\d{4,})$/);if(m){const n=+m[2];if(!(S.counters[m[1]]>=n))S.counters[m[1]]=n;}}
+ for(const s of [it.sku].concat(it.prevSkus)){const m=String(s||'').match(/^([A-Z0-9-]{1,40})-(\d{4,5})$/);if(m){const n=+m[2];if(!(S.counters[m[1]]>=n))S.counters[m[1]]=n;}}
  delete it.statusLabel;delete it.catName;delete it.subName;
 }
-async function importFile(f){
- infoSheet('Reading the list…','',' ');
- let b=null;
- try{const text=await f.text();
+/* settings carried by a backup. They are added to what this phone has; nothing on this phone is removed or renamed. */
+function restoreSettings(st){
+ const arr=v=>Array.isArray(v)?v:[],str=(v,max)=>String(v==null?'':v).slice(0,max),CODE=/^[A-Z0-9]{2,4}$/;
+ for(const c of arr(st.customCats).slice(0,200)){const code=str(c&&c.code,4).toUpperCase();if(CODE.test(code)&&!catOf(code))S.customCats.push({code,name:str(c.name,60)||code});}
+ if(st.customSubs&&typeof st.customSubs==='object')for(const k of Object.keys(st.customSubs).slice(0,200)){
+  if(!CODE.test(k)||!catOf(k))continue;
+  for(const x of arr(st.customSubs[k]).slice(0,200)){const code=str(x&&x.code,4).toUpperCase();if(CODE.test(code)&&!subOf(k,code))(S.customSubs[k]=S.customSubs[k]||[]).push({code,name:str(x.name,60)||code});}}
+ S.customStatuses=S.customStatuses||[];
+ for(const x of arr(st.customStatuses).slice(0,100)){const code=str(x&&x.code,12),name=str(x&&x.name,60).trim();
+  if(!/^c[a-z0-9]{1,11}$/.test(code)||!name||statusOf(code)||statuses().some(s=>s[1].toLowerCase()===name.toLowerCase()))continue;
+  S.customStatuses.push({code,name});}
+ for(const c of arr(st.collections).slice(0,500)){const n=str(c,80);if(n&&!S.collections.includes(n))S.collections.push(n);}
+ if(st.counters&&typeof st.counters==='object')for(const k of Object.keys(st.counters).slice(0,5000)){const n=st.counters[k];
+  if(/^[A-Z0-9-]{1,40}$/.test(k)&&Number.isInteger(n)&&n>0&&n<=99999&&!(S.counters[k]>=n))S.counters[k]=n;}
+ const words=arr(st.tagCodes).filter(w=>w&&typeof w.code==='string'&&w.code.trim().length>=4).slice(-50).map(w=>({code:str(w.code,60),t:okTime(w.t)?w.t:0}));
+ /* a phone with no tag word of its own takes the backup's; a phone that has one keeps it, and the backup's words are added before it so their tags open too */
+ S.tagCodes=S.tagCodes||[];
+ if(!S.tagCodes.length)S.tagCodes=words;
+ else{const have=new Set(S.tagCodes.map(w=>w.code));S.tagCodes=words.filter(w=>!have.has(w.code)).concat(S.tagCodes);}
+ if(Number.isInteger(st.listSeq)&&st.listSeq>0&&st.listSeq<100000&&!(S.listSeq>=st.listSeq))S.listSeq=st.listSeq;
+ if(!S.theme&&typeof st.theme==='string'&&st.theme&&THEMES.some(x=>x[0]===st.theme)){S.theme=st.theme;applyTheme();}
+}
+/* reads one file; changes nothing */
+async function readList(f){
+ try{const text=await f.text();let b=null;
   if(/^\s*\{/.test(text))b=JSON.parse(text);
   else{const doc=new DOMParser().parseFromString(text,'text/html');const el=doc.getElementById('bundle-data');if(el)b=JSON.parse(el.textContent);}
- }catch(e){b=null;}
- if(!b||b.kind!=='store-inventory-bundle'||!Array.isArray(b.items)){infoSheet("That file isn't an inventory list from this app.",'Pick the report page (the file ending in .html) that came from “Send inventory list”.');return;}
- let added=0,updated=0,same=0,bad=0;const now=Date.now();
- const who=b.worker&&(b.worker.name||b.worker.letter)?String(b.worker.name||'Worker '+b.worker.letter).slice(0,40):'another phone';
- for(const x of b.items.slice(0,5000)){
-  let it=null;try{it=await fromBundle(x);}catch(e){}
-  if(!it){bad++;continue;}
+  if(b&&(b.kind==='store-inventory-bundle'||b.kind==='store-inventory-backup')&&Array.isArray(b.items))return b;
+ }catch(e){}
+ return null;
+}
+/* works out what an import would do, without changing anything on the phone */
+async function planImport(files){
+ const P={backup:false,lists:[],items:[],same:0,bad:0,notOurs:0,settings:null,newCats:[],newSts:[],newCols:[],words:0,mine:0};
+ const now=Date.now(),byId=new Map();
+ for(const f of files){
+  const b=await readList(f);
+  if(!b){P.notOurs++;continue;}
+  const isB=b.kind==='store-inventory-backup';
+  if(isB){P.backup=true;if(!P.settings&&b.settings&&typeof b.settings==='object')P.settings=b.settings;}
+  const who=b.worker&&(b.worker.name||b.worker.letter)?String(b.worker.name||'Worker '+b.worker.letter).slice(0,40):'another phone';
+  const list=String(b.listName||'').slice(0,40);
+  P.lists.push({who,list,backup:isB,made:okTime(Date.parse(b.createdAt))?Date.parse(b.createdAt):null});
+  for(const x of b.items.slice(0,5000)){
+   let it=null;try{it=await fromBundle(x,isB);}catch(e){}
+   if(!it){P.bad++;continue;}
+   if(!isB)it.imp={from:who,list,at:now,u:it.updated};
+   const prev=byId.get(it.id);if(prev&&prev.updated>=it.updated)continue;
+   byId.set(it.id,it);
+  }
+ }
+ for(const it of byId.values()){
+  const old=S.items.find(o=>o.id===it.id)||null;
+  if(old&&old.updated>=it.updated){P.same++;continue;}
+  P.items.push({it,old});
+  if(old&&!old.imp)P.mine++;
+ }
+ /* what it would add besides items */
+ const st=P.settings||{},cats=new Map(),sts=new Map(),cols=new Set();
+ if(Array.isArray(st.customCats))for(const c of st.customCats){const code=String(c&&c.code||'').toUpperCase();if(/^[A-Z0-9]{2,4}$/.test(code)&&!catOf(code))cats.set(code,String(c.name||code).slice(0,60));}
+ if(Array.isArray(st.customStatuses))for(const x of st.customStatuses){const n=String(x&&x.name||'').slice(0,60).trim();if(n&&!statuses().some(s=>s[1].toLowerCase()===n.toLowerCase()))sts.set(n.toLowerCase(),n);}
+ if(Array.isArray(st.collections))for(const c of st.collections){const n=String(c==null?'':c).slice(0,80);if(n&&!S.collections.includes(n))cols.add(n);}
+ for(const {it} of P.items){
+  if(!catOf(it.cat))cats.set(it.cat,it.catName||it.cat);
+  const sp=statusPlan(it);if(sp.name)sts.set(sp.name.toLowerCase(),sp.name);
+  for(const c of it.cols)if(!S.collections.includes(c))cols.add(c);
+ }
+ P.newCats=[...cats.values()];P.newSts=[...sts.values()];P.newCols=[...cols];
+ if(Array.isArray(st.tagCodes)){const have=new Set((S.tagCodes||[]).map(w=>w.code));P.words=st.tagCodes.filter(w=>w&&typeof w.code==='string'&&w.code.trim().length>=4&&!have.has(w.code)).length;}
+ return P;
+}
+function fromLine(P){
+ if(!P.lists.length)return '';
+ if(P.backup){const b=P.lists.find(l=>l.backup);return 'Backup'+(b.made?' made '+fmtTime(b.made):'')+(P.lists.length>1?', in '+P.lists.length+' files':'')+'.';}
+ if(P.lists.length===1){const l=P.lists[0];return 'From '+l.who+(l.list?', list '+l.list:'')+'.';}
+ return 'From '+P.lists.length+' lists: '+[...new Set(P.lists.map(l=>l.who))].join(', ')+'.';
+}
+function namesLine(label,names){const n=names.length;return `<li>${esc(label)}: ${esc(names.slice(0,6).join(', '))}${n>6?esc(', and '+(n-6)+' more'):''}</li>`;}
+function previewSheet(P){
+ const add=P.items.filter(x=>!x.old).length,upd=P.items.length-add,n=P.items.length,B=P.backup;
+ const yes=B?'Restore these items':'Add these to this phone';
+ const sum=[];
+ if(add)sum.push(`<li><b>${add}</b> new item${add===1?'':'s'} will be added</li>`);
+ if(upd)sum.push(`<li><b>${upd}</b> item${upd===1?'':'s'} on this phone will be replaced by a newer copy</li>`);
+ if(P.same)sum.push(`<li>${P.same} already on this phone. ${P.same===1?'It stays':'They stay'} as ${P.same===1?'it is':'they are'}.</li>`);
+ if(P.bad)sum.push(`<li>${P.bad} could not be read and will be left out</li>`);
+ if(P.newCats.length)sum.push(namesLine(P.newCats.length===1?'New category':'New categories',P.newCats));
+ if(P.newSts.length)sum.push(namesLine(P.newSts.length===1?'New status':'New statuses',P.newSts));
+ if(P.newCols.length)sum.push(namesLine(P.newCols.length===1?'New collection':'New collections',P.newCols));
+ if(P.words)sum.push(`<li>It brings the tag word, so tags printed with it open on this phone</li>`);
+ const warn=!B&&P.mine?`<div class="notice">${P.mine===1?'1 of the items it replaces was':P.mine+' of the items it replaces were'} made on this phone. If that's not expected, tap Don't add anything.</div>`:'';
+ const list=P.items.slice(0,30).map(({it,old})=>`<li><span class="pill">${old?'Replaces':'New'}</span> ${esc(it.title||'(no name yet)')} <span class="mono">${esc(it.sku)}</span></li>`).join('')+(n>30?`<li>and ${n-30} more</li>`:'');
+ sheetYes=()=>applyImport(P);
+ const s=$('#sheet');s.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-labelledby="imph">
+  <h2 id="imph">${B?'Check this backup before you restore it':'Check this list before you add it'}</h2>
+  ${P.lists.length?`<p>${esc(fromLine(P))}</p>`:''}
+  <ul class="impsum">${sum.join('')}</ul>
+  ${warn}
+  <details class="implist"><summary>See the ${n===1?'item':n+' items'}</summary><ul>${list}</ul></details>
+  <p class="hint">Nothing is added until you tap ${esc(yes)}.</p>
+  <button class="btn huge primary" data-act="sheetyes">${esc(yes)}</button>
+  <button class="btn huge" data-act="sheetno">Don't add anything</button></div>`;
+ s.hidden=false;
+}
+let importing=false;
+async function importFiles(files){
+ if(importing)return;importing=true;
+ try{
+  infoSheet(files.length>1?'Reading the files…':'Reading the file…','',' ');
+  const P=await planImport(files);
+  if(!P.lists.length){infoSheet("That file isn't an inventory list from this app.",'Pick the report page (the file ending in .html) that came from “Send inventory list”, or a backup from “Back up everything”.');return;}
+  if(!P.items.length&&!(P.backup&&(P.newCats.length||P.newSts.length||P.newCols.length||P.words))){
+   const parts=[];if(P.same)parts.push(P.same+' already up to date');if(P.bad)parts.push(P.bad+' could not be read');
+   infoSheet(P.backup?'Nothing new in this backup':'Nothing new in this list',esc(fromLine(P)+' '+(parts.join(', ')||'It had no items')+'.'));return;}
+  previewSheet(P);
+ }finally{importing=false;}
+}
+/* runs only after the person tapped the button in the preview */
+function applyImport(P){
+ let added=0,updated=0,same=0;
+ if(P.settings)restoreSettings(P.settings);
+ for(const {it} of P.items){
   const i=S.items.findIndex(o=>o.id===it.id);
   if(i>=0&&S.items[i].updated>=it.updated){same++;continue;}
-  adopt(it);it.imp={from:who,list:String(b.listName||'').slice(0,40),at:now,u:it.updated};
+  adopt(it);
   if(i>=0){S.items[i]=it;updated++;}else{S.items.push(it);added++;}
  }
- if(added||updated)persist();
- const parts=[];if(added)parts.push(added+' new on this phone');if(updated)parts.push(updated+' updated with newer changes');if(same)parts.push(same+' already up to date');if(bad)parts.push(bad+' could not be read');
- infoSheet(added||updated?'List imported':'Nothing new in this list',esc('From '+who+(b.listName?', list '+b.listName:'')+'. ')+esc(parts.join(', ')||'It had no items')+'.',(added||updated)?`<button class="btn huge primary" data-act="sheethome">Show the items</button>`:'');
- if(screen==='item'||screen==='home')render();
+ persist();
+ const parts=[];if(added)parts.push(added+' new on this phone');if(updated)parts.push(updated+' updated with newer changes');if(same+P.same)parts.push((same+P.same)+' already up to date');if(P.bad)parts.push(P.bad+' could not be read');
+ infoSheet(P.backup?'Backup restored':added||updated?'List imported':'Nothing new in this list',esc(fromLine(P)+' '+(parts.join(', ')||'Settings added')+'.'),(added||updated)?`<button class="btn huge primary" data-act="sheethome">Show the items</button>`:'');
+ if(screen==='item'||screen==='home'||screen==='admin')render();
 }
-$('#impIn').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)importFile(f);});
+function pickFiles(e){const fs=[...(e.target.files||[])];e.target.value='';if(fs.length)importFiles(fs);}
+$('#impIn').addEventListener('change',pickFiles);
+$('#restIn').addEventListener('change',pickFiles);
+
+/* ---------- back up everything ----------
+ A backup holds every item with its photos, plus categories, statuses, collections, label numbers, theme and
+ the tag word. It is a report page like "Send inventory list" (it opens on any phone or computer), marked as
+ a backup. A big inventory is split into several files, so each one stays small enough for a phone to share. */
+const BACKUP_PART=25e6;
+let backupPlan=null;
+function planBackup(){
+ const items=S.items.filter(i=>!i.example),parts=[];let cur=[],size=0;
+ for(const i of items){const sz=(i.photos||[]).reduce((n,p)=>n+String(p.full||'').length+String(p.thumb||'').length,4000);
+  if(cur.length&&size+sz>BACKUP_PART){parts.push(cur);cur=[];size=0;}cur.push(i.id);size+=sz;}
+ if(cur.length)parts.push(cur);
+ backupPlan={id:ulid(Date.now()),date:ymd(Date.now()),parts,saved:parts.map(()=>false),count:items.length,photos:items.reduce((n,i)=>n+(i.photos||[]).length,0)};
+}
+function backupOf(k){
+ const P=backupPlan,ids=new Set(P.parts[k]),n=P.parts.length;
+ const name='backup-'+P.date+(n>1?'-part-'+(k+1)+'-of-'+n:'');
+ const b=bundleOf(S.items.filter(i=>ids.has(i.id)),{backup:true,name});
+ b.kind='store-inventory-backup';b.backupId=P.id;b.part={n:k+1,of:n};
+ b.settings={customCats:S.customCats,customSubs:S.customSubs,customStatuses:S.customStatuses||[],collections:S.collections,counters:S.counters,tagCodes:S.tagCodes||[],listSeq:S.listSeq||0,theme:S.theme||''};
+ return b;
+}
+function vBackup(){
+ if(!backupPlan)planBackup();
+ const P=backupPlan,n=P.parts.length;
+ return `${header('Back up everything','admin')}
+ <div class="stack">
+  <div class="section">
+   <div class="label">WHAT THE BACKUP HOLDS</div>
+   <h2>${P.count} item${P.count===1?'':'s'}, ${P.photos} photo${P.photos===1?'':'s'}</h2>
+   <p class="hint">It also keeps your categories, statuses, collections, label numbers, theme and tag word.</p>
+   <p>${n>1?`The backup is ${n} files. Save every one of them.`:'The backup is one file.'} Tap the button, then pick Google Drive, or email it to yourself. Keep it somewhere off this phone.</p>
+   <p class="hint">The file holds your tag word, so keep it private. Don't send it to customers.</p>
+   <p class="hint">To put it back, open Settings and tap Restore from a backup.</p>
+  </div>
+  ${P.count?P.parts.map((p,i)=>`<button class="btn huge ${P.saved[i]?'':'primary'}" data-act="dlbackup" data-v="${i}"><span class="stackbtn">${P.saved[i]?'Saved: ':''}Save the backup${n>1?` (file ${i+1} of ${n})`:''}<small>${P.saved[i]?'Tap again to save another copy':p.length+' item'+(p.length===1?'':'s')}</small></span></button>`).join(''):`<div class="empty">Nothing to back up yet.</div>`}
+ </div>`;
+}
 $('#scanCam').addEventListener('change',onScanFile);
 $('#scanPick').addEventListener('change',onScanFile);
 document.addEventListener('visibilitychange',()=>{if(screen!=='scan')return;if(document.visibilityState==='hidden')scanStop();else scanStart();});
@@ -3941,6 +4125,10 @@ document.addEventListener('click',e=>{
   case 'sheetyes':{const f=sheetYes;closeSheet();if(f)f();break;}
   case 'sheetno':closeSheet();break;
   case 'export':csvFallback='';go('export');break;
+  case 'backup':backupPlan=null;go('backup');break;
+  case 'restore':closeSheet();$('#restIn').click();break;
+  case 'dlbackup':{const k=+v;if(!backupPlan||!backupPlan.parts[k])break;let h,b;try{b=backupOf(k);h=bundleHtml(b);}catch(err){toast("Couldn't make the backup.");break;}
+   const P=backupPlan;saveFile(b.listName+'.html',h,null).then(ok=>{if(ok&&backupPlan===P){P.saved[k]=true;if(screen==='backup')render();}});break;}
   case 'dlbundle':{const items=todayItems();if(!items.length)break;let h;try{h=bundleHtml(bundleOf(items));}catch(err){toast("Couldn't make the report.");break;}saveFile(listName(true)+'.html',h,null);break;}
   case 'dlpdf':reportPrint();break;
   case 'dlcsv':{const c=csvOf(todayItems());saveFile(listName(true)+'.csv',c,c);break;}
@@ -4042,7 +4230,7 @@ function closeMic(){const el=fieldEl();if(el)el.classList.remove('talking');mic.
 function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 /* iPhone notes: talking needs Siri turned on, and Apple has said it may not work in home screen apps at all.
    Safari on iPhone also ends a talking session on its own after a pause, so we start it again while the person is still talking. */
-const TALK_KEY='store-inventory-talk-crash',APPV='test-019';
+const TALK_KEY='store-inventory-talk-crash',APPV='test-020';
 function talkBroken(){try{return localStorage.getItem(TALK_KEY)===APPV;}catch(e){return false;}}
 function talkMark(on){try{if(on)sessionStorage.setItem(TALK_KEY,'1');else sessionStorage.removeItem(TALK_KEY);}catch(e){}}
 /* If the app reloaded while talking was starting (seen on some iPhones), switch talking off until the next version. */
