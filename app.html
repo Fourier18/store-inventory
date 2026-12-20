@@ -2988,7 +2988,10 @@ function newDraft(keep){
 }
 function go(s){if(screen==='scan'&&s!=='scan')scanStop();if(mic.listening)stopMic();closeMic();mic.typeKey=null;screen=s;addingX=addingCat=addingSub=addingCol=addingSt=addingLoc=false;adm=null;if(s==='home'||s==='setup')adminFrom=null;render(true);}
 /* back to the item card that opened Settings, with everything on it as it was */
-function backToCard(){if(!$('#sheet').hidden)closeSheet();adminFrom=null;go(draft?'edit':'home');}
+try{history.scrollRestoration='manual';}catch(e){}
+/* scroll so a section sits just under the top bar */
+function scrollToSec(el){if(!el)return;const t=document.querySelector('.top');const off=t?t.getBoundingClientRect().height:0;window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+window.scrollY-off-12));}
+function backToCard(){if(!$('#sheet').hidden)closeSheet();adminFrom=null;go(draft?'edit':'home');const l=$('#cardLocs');if(l&&l.parentNode)scrollToSec(l.parentNode);}
 function leaveSettings(){try{if(locsPushed&&history.state&&history.state.inv==='locs'){history.back();return;}}catch(e){}locsPushed=false;backToCard();}
 window.addEventListener('popstate',()=>{if(!locsPushed)return;locsPushed=false;
  if(adminFrom!=='edit')return;
@@ -3156,7 +3159,7 @@ function vEdit(){
   </div>
 
   <div class="section">
-   <div class="label">LOCATION</div>
+   <div class="label" id="cardLocs">LOCATION</div>
    ${locPicker(d)}
    ${textField('loc','Shelf, bin or box',d.loc,false,'e.g. Bin 4, top shelf')}
   </div>
@@ -4223,7 +4226,7 @@ document.addEventListener('click',e=>{
   case 'admback':leaveSettings();break;
   case 'managelocs':{if(mic.listening)stopMic();adminFrom='edit';
    try{if(!(history.state&&history.state.inv==='locs'))history.pushState({inv:'locs'},'');locsPushed=true;}catch(err){locsPushed=false;}
-   go('admin');const h=$('#admLocs');if(h&&h.parentNode){const sec=h.parentNode;sec.scrollIntoView({block:'start'});sec.classList.add('locflash');setTimeout(()=>sec.classList.remove('locflash'),1600);}break;}
+   go('admin');const h=$('#admLocs');if(h&&h.parentNode){const sec=h.parentNode;scrollToSec(sec);sec.classList.add('locflash');setTimeout(()=>sec.classList.remove('locflash'),1600);}break;}
   case 'addloc':addingLoc=true;newText.newloc='';newText.loccode='';render();setTimeout(()=>{const el=$('#f-newloc');if(el){el.focus();el.scrollIntoView({block:'center'});}},50);break;
   case 'addlocno':addingLoc=false;newText.newloc='';newText.loccode='';closeMic();render();break;
   case 'addlocok':{if(!draft)break;const r=addLocation(newText.newloc,newText.loccode);if(r.err){toast(r.err);break;}
