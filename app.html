@@ -100,6 +100,10 @@ details.admcat summary code{font-family:var(--f-mono);font-weight:400;color:var(
 .chip{min-height:60px;padding:8px 10px;border-radius:14px;border:2px solid var(--line);background:var(--surface);font-size:19px;font-weight:700;cursor:pointer;text-align:center;color:var(--ink)}
 .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .chip.wide{grid-column:1/-1}
+.chip.plus{border-style:dashed;color:var(--accent)}
+.addbox{display:flex;flex-direction:column;gap:12px;border:2px dashed var(--line);border-radius:16px;padding:14px}
+.managelocs{color:var(--accent)}
+.locflash{outline:4px solid var(--accent);outline-offset:4px;border-radius:12px}
 .chip small{display:block;font-size:14px;font-weight:600;line-height:1.25;margin-top:3px}
 
 /* inputs */
@@ -2749,6 +2753,19 @@ function locCode(name){
  for(let n=1;n<100;n++){const c=letters[0]+n;if(free(c))return c;}
  return 'L'+Date.now()%90;
 }
+/* add a location to the saved list (Settings and the item card both use this). Returns {code,msg} or {err}. */
+function addLocation(name,rawCode){
+ const n=String(name||'').trim();if(!n)return {err:'Type or say a name first'};
+ ensureLocs();
+ const twin=S.locations.find(l=>l.name.toLowerCase()===n.toLowerCase());
+ if(twin)return {err:'There is already a location called '+twin.name};
+ let c=String(rawCode||'').trim().toUpperCase();if(!c)c=locCode(n);
+ if(!LOC_RE.test(c))return {err:'The code is 1 to 3 letters or numbers, starting with a letter.'};
+ const used=locOf(c);if(used)return {err:c+' is already the code for '+used.name+'. Pick another code.'};
+ S.retiredLocs=S.retiredLocs.filter(x=>x.code!==c);S.locations.push({code:c,name:n.slice(0,40)});
+ const k=itemsAt(c);
+ return {code:c,msg:'Added '+n+' ('+c+')'+(k?'. '+k+(k===1?' item labeled '+c+' shows here.':' items labeled '+c+' show here.'):'')};
+}
 function locValid(l){return l&&typeof l.code==='string'&&LOC_RE.test(l.code)&&typeof l.name==='string'&&l.name.trim()?{code:l.code,name:l.name.trim().slice(0,40)}:null;}
 /* bring a location from an imported list onto this phone, unless this phone has it or removed it */
 function adoptLoc(c,info){if(!c||!LOC_RE.test(c)||locOf(c)||oldLoc(c))return;ensureLocs();const nm=(info&&info.name)||c;if(info&&info.removed)S.retiredLocs.push({code:c,name:nm});else S.locations.push({code:c,name:nm});}
@@ -2959,7 +2976,9 @@ function workerName(){return S.worker?S.worker.name+' · '+S.worker.letter:'Set 
 
 /* ---------- view state ---------- */
 let screen=S.worker?'home':'setup';
-let tab='all', search='', draft=null, lastSaved=null, addingX=false, addingCat=false, addingSub=false, addingCol=false, addingSt=false, adm=null, newText={};
+let tab='all', search='', draft=null, lastSaved=null, addingX=false, addingCat=false, addingSub=false, addingCol=false, addingSt=false, addingLoc=false, adm=null, newText={};
+/* adminFrom: 'edit' when Settings was opened from an item card (Manage locations), so Back returns to that card. locsPushed: a history entry was added so the phone's own Back button does the same. */
+let adminFrom=null, locsPushed=false;
 
 function newDraft(keep){
  const w=S.worker?S.worker.letter:'D';
@@ -2967,7 +2986,16 @@ function newDraft(keep){
  if(keep){for(const k of ['cat','sub','origin','locB','loc'])d[k]=keep[k];d.locB=d.origin=okLoc(keep.locB);d.cols=[...keep.cols];}
  return d;
 }
-function go(s){if(screen==='scan'&&s!=='scan')scanStop();if(mic.listening)stopMic();closeMic();mic.typeKey=null;screen=s;addingX=addingCat=addingSub=addingCol=addingSt=false;adm=null;render(true);}
+function go(s){if(screen==='scan'&&s!=='scan')scanStop();if(mic.listening)stopMic();closeMic();mic.typeKey=null;screen=s;addingX=addingCat=addingSub=addingCol=addingSt=addingLoc=false;adm=null;if(s==='home'||s==='setup')adminFrom=null;render(true);}
+/* back to the item card that opened Settings, with everything on it as it was */
+function backToCard(){if(!$('#sheet').hidden)closeSheet();adminFrom=null;go(draft?'edit':'home');}
+function leaveSettings(){try{if(locsPushed&&history.state&&history.state.inv==='locs'){history.back();return;}}catch(e){}locsPushed=false;backToCard();}
+window.addEventListener('popstate',()=>{if(!locsPushed)return;locsPushed=false;
+ if(adminFrom!=='edit')return;
+ if(screen==='admin'){backToCard();return;}
+ /* on a page inside Settings, Back goes to Settings first, then the next Back to the card */
+ if(screen==='report'||screen==='backup'){if(!$('#sheet').hidden)closeSheet();try{history.pushState({inv:'locs'},'');locsPushed=true;}catch(e){}go('admin');}
+});
 
 /* ---------- render ---------- */
 /* ---------- iPhone / iPad ---------- */
@@ -3043,6 +3071,18 @@ function tagHtml(d){
 function chipRow(act,opts,cur,cls,extra){
  return `<div class="chips ${cls||''}">${opts.map(([v,l,sub])=>`<button class="chip" data-act="${act}" data-v="${esc(v)}" ${extra||''} aria-pressed="${cur===v}">${esc(l)}${sub?`<small>${esc(sub)}</small>`:''}</button>`).join('')}</div>`;
 }
+function locPicker(d){
+ const o=locChips(d.locB);
+ const plus=addingLoc?'':`<button class="chip plus${o.length%2===0?' wide':''}" data-act="addloc">+ Add location</button>`;
+ const chips=chipRow('locb',o,d.locB).replace(/<\/div>$/,plus+'</div>');
+ const box=addingLoc?`<div class="addbox">
+  <div class="field"><span>Name of the new location</span><input type="text" autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-newloc" name="inv-newloc" data-key="newloc" data-speak="Name of the new location" value="${esc(newText.newloc||'')}" placeholder="e.g. Storage unit"></div>
+  <div class="field"><span>Short code for labels (you can leave this empty)</span><input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" id="f-loccode" name="inv-loccode" data-key="loccode" value="${esc(newText.loccode||'')}" placeholder="Empty: the app picks one" maxlength="3"></div>
+  <p class="hint">1 to 3 letters or numbers, starting with a letter. The code goes into new labels, like MED-REC-<b>BB</b>-D-0001.</p>
+  <button class="btn primary" data-act="addlocok">Add this location</button>
+  <button class="btn quiet" data-act="addlocno">Cancel</button></div>`:'';
+ return chips+box+`<button class="btn quiet managelocs" data-act="managelocs"><span class="stackbtn">Manage locations ›<small>Rename or remove them in Settings</small></span></button>`;
+}
 function textField(key,label,val,ta,ph){
  return `<label class="field"><span>${esc(label)}</span>${ta?`<textarea autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-${esc(key)}" name="inv-${esc(key)}" data-key="${esc(key)}" data-speak="${esc(label)}" placeholder="${esc(ph||'')}">${esc(val)}</textarea>`:`<input type="text" autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-${esc(key)}" name="inv-${esc(key)}" data-key="${esc(key)}" data-speak="${esc(label)}" value="${esc(val)}" placeholder="${esc(ph||'')}">`}</label>`;
 }
@@ -3117,7 +3157,7 @@ function vEdit(){
 
   <div class="section">
    <div class="label">LOCATION</div>
-   ${chipRow('locb',locChips(d.locB),d.locB)}
+   ${locPicker(d)}
    ${textField('loc','Shelf, bin or box',d.loc,false,'e.g. Bin 4, top shelf')}
   </div>
 
@@ -3393,6 +3433,7 @@ function vReport(){
  </div>`;
 }
 function vAdmin(){
+ const fromCard=adminFrom==='edit'&&!!draft;
  const exN=S.items.filter(i=>i.example).length;
  const custSt=S.customStatuses||[];
  const cats=allCats().map(c=>{
@@ -3405,8 +3446,9 @@ function vAdmin(){
    ${cs.map(x=>admRow('sub',c.code,x.code,x.name,true)).join('')}
    ${admAdd('sub',c.code,'Name of the new subcategory','e.g. Reel-to-reel','+ Add custom subcategory')}
   </details>`;}).join('');
- return `${header('Settings','home')}
+ return `${header('Settings',fromCard?'admback':'home')}
  <div class="stack">
+  ${fromCard?`<button class="btn huge primary" data-act="admback">‹ Back to the item</button>`:''}
   <button class="btn huge" data-act="report"><span class="stackbtn">Report a problem or idea<small>Goes straight to Joshua</small></span></button>
   <div class="section">
    <div class="label">BACKUP</div>
@@ -3420,11 +3462,12 @@ function vAdmin(){
    <p class="hint">Pick the report page (the file ending in .html) that came from “Send inventory list”. You see what it will add before anything changes. Then their items and tags open on this phone too. Importing the same list again changes nothing. A newer change to an item replaces an older one.</p>
   </div>
   <div class="section">
-   <div class="label">LOCATIONS</div>
+   <div class="label" id="admLocs">LOCATIONS</div>
    <p class="hint">Where items are kept. Rename or remove any of them, the two the app starts with too, and add as many as you need.</p>
    ${locs().map(l=>admRow('loc','',l.code,l.name,true)).join('')}
    ${(S.retiredLocs||[]).length?`<p class="builtin">Removed: ${S.retiredLocs.map(l=>esc(l.name)+' ('+esc(l.code)+')').join(', ')}. To bring one back, add it again with the same code.</p>`:''}
    ${isAdm('add','loc','')?locEditor():`<button class="btn quiet" data-act="admadd" data-kind="loc" data-cat="">+ Add location</button>`}
+   ${fromCard?`<button class="btn primary" data-act="admback">‹ Back to the item</button>`:''}
   </div>
   <div class="section">
    <div class="label">CATEGORIES AND SUBCATEGORIES</div>
@@ -3464,7 +3507,7 @@ function vAdmin(){
   </div>
   <div class="section">
    <div class="label">ABOUT THIS APP</div>
-   <p><b>Version: Test 021</b></p>
+   <p><b>Version: Test 022</b></p>
    <a class="btn" href="release-notes.html"><span class="stackbtn">What's new<small>Every change, newest first</small></span></a>
    <p>Everything you add is saved on this phone and works without internet. Use “Send inventory list” to send a copy off the phone.</p>
    <p class="hint">Photos and talking work once the phone allows the camera and microphone. Google Lens opens from the share menu.</p>
@@ -3487,15 +3530,11 @@ function admSave(){
   else{const x=(S.customStatuses||[]).find(x=>x.code===a.code);if(x)x.name=n;}
  }else if(a.kind==='loc'){
   ensureLocs();
-  const twin=S.locations.find(l=>l.name.toLowerCase()===n.toLowerCase()&&l.code!==a.code);
-  if(twin){toast('There is already a location called '+twin.name);return;}
-  if(a.mode==='add'){
-   let c=(newText.loccode||'').trim().toUpperCase();if(!c)c=locCode(n);
-   if(!LOC_RE.test(c)){toast('The code is 1 to 3 letters or numbers, starting with a letter.');return;}
-   const used=locOf(c);if(used){toast(c+' is already the code for '+used.name+'. Pick another code.');return;}
-   S.retiredLocs=S.retiredLocs.filter(x=>x.code!==c);S.locations.push({code:c,name:n.slice(0,40)});
-   const k=itemsAt(c);toast('Added '+n+' ('+c+')'+(k?'. '+k+(k===1?' item labeled '+c+' shows here.':' items labeled '+c+' show here.'):''));
-  }else{const l=S.locations.find(x=>x.code===a.code);if(l)l.name=n.slice(0,40);}
+  if(a.mode==='add'){const r=addLocation(n,newText.loccode);if(r.err){toast(r.err);return;}toast(r.msg);}
+  else{
+   const twin=S.locations.find(l=>l.name.toLowerCase()===n.toLowerCase()&&l.code!==a.code);
+   if(twin){toast('There is already a location called '+twin.name);return;}
+   const l=S.locations.find(x=>x.code===a.code);if(l)l.name=n.slice(0,40);}
   newText.loccode='';
  }else if(a.kind==='col'){
   if(a.mode==='add'){if(!S.collections.includes(n))S.collections.push(n);}
@@ -3623,7 +3662,7 @@ function bundleOf(items,opt){
    catName:c?c.name:'',subName:s?s.name:'',statusLabel:st?st[1]:i.status,createdAt:isoT(i.created),updatedAt:isoT(i.updated)});
   delete o.isNew;delete o.dirty;delete o.statusSet;if(!opt.backup)delete o.imp;return o;});
  const times=items.flatMap(i=>[i.created,i.updated]).filter(okTime);if(!times.length)times.push(now);
- return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:opt.name||listName(true),app:'store-inventory',appVersion:'test-021',
+ return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:opt.name||listName(true),app:'store-inventory',appVersion:'test-022',
   worker:{letter:w.letter,name:w.name},createdAt:new Date(now).toISOString(),
   range:{from:isoT(Math.min(...times)),to:isoT(Math.max(...times))},
   buildings:[...new Set(items.map(i=>i.origin).filter(Boolean))],
@@ -4181,6 +4220,14 @@ document.addEventListener('click',e=>{
    const ex=statuses().find(x=>x[1].toLowerCase()===n.toLowerCase());const code=ex?ex[0]:addStatus(n);
    draft.status=code;draft.statusSet=true;addingSt=false;newText.newst='';closeMic();draft.dirty=true;render();break;}
   case 'admin':go('admin');break;
+  case 'admback':leaveSettings();break;
+  case 'managelocs':{if(mic.listening)stopMic();adminFrom='edit';
+   try{if(!(history.state&&history.state.inv==='locs'))history.pushState({inv:'locs'},'');locsPushed=true;}catch(err){locsPushed=false;}
+   go('admin');const h=$('#admLocs');if(h&&h.parentNode){const sec=h.parentNode;sec.scrollIntoView({block:'start'});sec.classList.add('locflash');setTimeout(()=>sec.classList.remove('locflash'),1600);}break;}
+  case 'addloc':addingLoc=true;newText.newloc='';newText.loccode='';render();setTimeout(()=>{const el=$('#f-newloc');if(el){el.focus();el.scrollIntoView({block:'center'});}},50);break;
+  case 'addlocno':addingLoc=false;newText.newloc='';newText.loccode='';closeMic();render();break;
+  case 'addlocok':{if(!draft)break;const r=addLocation(newText.newloc,newText.loccode);if(r.err){toast(r.err);break;}
+   draft.locB=r.code;if(draft.isNew)draft.origin=r.code;draft.dirty=true;addingLoc=false;newText.newloc='';newText.loccode='';persist();closeMic();render();toast(r.msg);break;}
   case 'report':repState='';go('report');break;
   case 'reptype':repType=v;render();break;
   case 'repsend':sendReport();break;
@@ -4267,7 +4314,7 @@ document.addEventListener('input',e=>{
  if(k==='letter'){const L=val.toUpperCase().replace(/[^A-Z]/g,'').slice(0,1);el.value=L;if(L){S.worker={name:L==='D'?'Dad':L==='J'?'Joshua':'Worker '+L,letter:L};persist();}return;}
  if(k==='newcat'||k==='newsub'){newText[k]=val;const p=$('#codePrev');if(p)p.innerHTML=codePreview(k);return;}
  if(k==='loccode'){const v=val.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);if(v!==val)el.value=v;newText.loccode=v;return;}
- if(k==='newcol'||k==='newx'||k==='newst'||k==='adm'||k==='rep'||k==='tagcode'){newText[k]=val;return;}
+ if(k==='newcol'||k==='newx'||k==='newst'||k==='newloc'||k==='adm'||k==='rep'||k==='tagcode'){newText[k]=val;return;}
  if(k==='repname'){repName=val;return;}
  if(!draft)return;
  if(k==='title')draft.title=val;
@@ -4281,7 +4328,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter')return;const k=e.target.dataset&&e.target.dataset.key;
- const map={newcat:'addcatok',newsub:'addsubok',newcol:'addcolok',newx:'addxok',newst:'addstok',adm:'admok',loccode:'admok',tagcode:'tagcodeok'};
+ const map={newcat:'addcatok',newsub:'addsubok',newcol:'addcolok',newx:'addxok',newst:'addstok',adm:'admok',loccode:screen==='edit'?'addlocok':'admok',newloc:'addlocok',tagcode:'tagcodeok'};
  if(map[k]){e.preventDefault();const b=document.querySelector('[data-act="'+map[k]+'"]');if(b)b.click();}
 });
 
@@ -4309,7 +4356,7 @@ function closeMic(){const el=fieldEl();if(el)el.classList.remove('talking');mic.
 function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 /* iPhone notes: talking needs Siri turned on, and Apple has said it may not work in home screen apps at all.
    Safari on iPhone also ends a talking session on its own after a pause, so we start it again while the person is still talking. */
-const TALK_KEY='store-inventory-talk-crash',APPV='test-021';
+const TALK_KEY='store-inventory-talk-crash',APPV='test-022';
 function talkBroken(){try{return localStorage.getItem(TALK_KEY)===APPV;}catch(e){return false;}}
 function talkMark(on){try{if(on)sessionStorage.setItem(TALK_KEY,'1');else sessionStorage.removeItem(TALK_KEY);}catch(e){}}
 /* If the app reloaded while talking was starting (seen on some iPhones), switch talking off until the next version. */
