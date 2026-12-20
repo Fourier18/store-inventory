@@ -35,7 +35,7 @@ Plans for future builds are in the [dev log](DEVLOG.md).
 ## Data
 Items are stored in the phone's IndexedDB (one record per item, photos compressed to about 1280 px JPEG). Nothing leaves the phone unless you use **Send inventory list**, which shares a report page (photos and details), a spreadsheet (CSV) or a PDF through the share sheet. Each list is named by the date it was started plus a short running number, e.g. `2026-11-30-01`.
 
-Each item has a hidden permanent ID (ULID, which encodes the creation time) and a regenerable SKU label: `CATEGORY-SUBCATEGORY-BUILDING-WORKER-NUMBER`, e.g. `MED-REC-BB-D-0001`. The permanent ID is the item's identity and never changes. The SKU is the item's address and can be reissued with **Change label** when the item moves; old SKUs stay in the item's history.
+Each item has a hidden permanent ID (ULID, which encodes the creation time) and a regenerable SKU label: `CATEGORY-SUBCATEGORY-LOCATION-WORKER-NUMBER`, e.g. `MED-REC-BB-D-0001`. The permanent ID is the item's identity and never changes. The SKU is the item's address and can be reissued with **Change label** when the item moves; old SKUs stay in the item's history.
 
 ## Tags
 Each printed tag's QR code holds the item's permanent ID, scrambled with a tag word so a normal phone camera shows only meaningless letters. **Scan a tag** in the app turns it back into the item and opens its full entry. Hang tags also carry the SKU, title and a few key details in the QR code, so they show something even on a phone that doesn't have the item yet. The app has a built-in tag word; a shop can set its own in Settings (the same word on every worker's phone).

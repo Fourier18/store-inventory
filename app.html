@@ -335,12 +335,13 @@ function fmtPrice(v){v=String(v==null?'':v).trim();if(/^\d+(\.\d{1,2})?$/.test(v
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function day(t){return new Date(t).toLocaleDateString([], {year:'numeric',month:'short',day:'numeric'});}
 function when(t){return new Date(t).toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
-var BN={BB:'Barn (BB)',SB:'Sales building (SB)'};
+var BN={};(Array.isArray(D.locations)?D.locations:[{code:'BB',name:'Barn'},{code:'SB',name:'Sales building'}]).forEach(function(l){if(l&&typeof l.code==='string'&&typeof l.name==='string')BN['_'+l.code]=l.name+' ('+l.code+(l.removed?', removed':'')+')';});
+function bn(c){return BN['_'+c]||c||'';}
 var w=D.worker||{};
 var base=D.listName||('inventory-'+(w.letter||'X')+'-'+String(D.createdAt).slice(0,10));
 $('#ttl').textContent='Inventory list '+base;
 var from=day(D.range.from),to=day(D.range.to);
-$('#meta').innerHTML='<span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+(w.letter||''))+'</span><span><b>'+esc(D.count)+'</b> item'+(D.count===1?'':'s')+'</span><span><b>'+esc(D.photoCount)+'</b> photo'+(D.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc((D.buildings||[]).map(function(b){return BN[b]||b;}).join(', '))+'</span><span>App '+esc(D.appVersion)+'</span>';
+$('#meta').innerHTML='<span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+(w.letter||''))+'</span><span><b>'+esc(D.count)+'</b> item'+(D.count===1?'':'s')+'</span><span><b>'+esc(D.photoCount)+'</b> photo'+(D.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc((D.buildings||[]).map(function(b){return bn(b);}).join(', '))+'</span><span>App '+esc(D.appVersion)+'</span>';
 $('#foot').textContent='List '+base+' (report '+D.bundleId+'), made '+when(D.createdAt)+'. Each item keeps its permanent ID, so the master inventory can take this file in more than once without making copies.';
 var cats={},sts={};D.items.forEach(function(i){cats[i.catName||'Other']=1;sts[i.statusLabel]=1;});
 $('#cat').innerHTML='<option value="">All categories</option>'+Object.keys(cats).sort().map(function(c){return '<option>'+esc(c)+'</option>';}).join('');
@@ -348,10 +349,10 @@ $('#st').innerHTML='<option value="">Any status</option>'+Object.keys(sts).map(f
 function details(i){var out=[];Object.keys(i.fields||{}).forEach(function(k){if(i.fields[k])out.push([k,i.fields[k]]);});(i.extra||[]).forEach(function(x){if(x.value)out.push([x.label,x.value]);});return out;}
 function row(k,v){return v||v===0?'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>':'';}
 function info(i){
- var kept=(BN[i.locB]||i.locB||'')+(i.loc?', '+i.loc:'');
+ var kept=bn(i.locB)+(i.loc?', '+i.loc:'');
  return '<p class="t">'+esc(i.title||'(no name yet)')+'</p><span class="sku">'+esc(i.sku)+'</span><dl>'+
   row('Kind',[i.catName,i.subName].filter(Boolean).join(' › '))+row('Status',i.statusLabel)+row('Condition',i.cond)+row('How many',i.qty)+row('Price',i.price?fmtPrice(i.price):'')+
-  row('Made in',BN[i.origin]||i.origin)+row('Kept at',kept)+row('Collections',(i.cols||[]).join(', '))+
+  row('Made in',bn(i.origin))+row('Kept at',kept)+row('Collections',(i.cols||[]).join(', '))+
   details(i).map(function(d){return row(d[0],d[1]);}).join('')+row('Notes',i.notes)+row('Earlier labels',(i.prevSkus||[]).join(', '))+row('Updated',when(i.updatedAt))+
   '<div class="id">ID '+esc(i.id)+'</div></dl>';
 }
@@ -2725,7 +2726,32 @@ const CATS=[
 const COND=['Excellent','Very good','Good','Acceptable','Poor','Not working'];
 const STATUS=[['photo','To photograph','Need photo'],['ready','Ready to list','Ready'],['listed','Listed','Listed'],['sold','Sold','Sold']];
 const THEMES=[['tt-light','Light','#ffffff'],['tt-dark','Dark','#1a1a1e'],['forest','Forest Green','#13201a'],['azure-night','Azure Night','#0d1b2e'],['desert-sunset','Desert Sunset','#fdf6ec'],['arctic-dawn','Arctic Dawn','#f5f9fc'],['plum-midnight','Plum Midnight','#1c1524'],['','Store green','',"(follows the phone's light/dark mode)"]];
-const BLDG={BB:'Barn (BB)',SB:'Sales building (SB)'};
+/* Locations: a list kept in the phone's settings. The app starts with Barn (BB) and Sales building (SB); any of them,
+ those two included, can be renamed or removed, and more can be added. Each has a short code that goes into new labels.
+ An item keeps the code it was given; a removed location's name is kept so its items still read properly. */
+const DEFAULT_LOCS=[{code:'BB',name:'Barn'},{code:'SB',name:'Sales building'}];
+const LOC_RE=/^[A-Z][A-Z0-9]{0,2}$/;
+function locs(){return Array.isArray(S.locations)&&S.locations.length?S.locations:DEFAULT_LOCS;}
+function ensureLocs(){if(!Array.isArray(S.locations)||!S.locations.length)S.locations=clone(DEFAULT_LOCS);S.retiredLocs=S.retiredLocs||[];}
+function locOf(c){return locs().find(l=>l.code===c);}
+function oldLoc(c){return (S.retiredLocs||[]).find(l=>l.code===c);}
+function locName(c){if(!c)return '';const l=locOf(c);if(l)return l.name+' ('+c+')';const r=oldLoc(c);if(r)return r.name+' ('+c+', removed)';return c;}
+function firstLoc(){return locs()[0].code;}
+function okLoc(c){return locOf(c)?c:firstLoc();}
+function locChips(cur){const o=locs().map(l=>[l.code,locName(l.code)]);if(cur&&!locOf(cur))o.push([cur,locName(cur)]);return o;}
+function itemsAt(c){return S.items.filter(i=>i.locB===c||i.origin===c).length;}
+function locCode(name){
+ const up=name.toUpperCase(),words=up.split(/[^A-Z0-9]+/).filter(Boolean),letters=(up.match(/[A-Z0-9]/g)||[]).join('').replace(/^[0-9]+/,'')||'L';
+ const free=c=>LOC_RE.test(c)&&!locOf(c)&&!oldLoc(c)&&!itemsAt(c);
+ const cands=[];if(words.length>1)cands.push(words.map(w=>w[0]).join('').slice(0,3));
+ cands.push(letters.slice(0,2));for(let i=2;i<letters.length;i++)cands.push(letters[0]+letters[i]);cands.push(letters.slice(0,3));
+ for(const c of cands)if(free(c))return c;
+ for(let n=1;n<100;n++){const c=letters[0]+n;if(free(c))return c;}
+ return 'L'+Date.now()%90;
+}
+function locValid(l){return l&&typeof l.code==='string'&&LOC_RE.test(l.code)&&typeof l.name==='string'&&l.name.trim()?{code:l.code,name:l.name.trim().slice(0,40)}:null;}
+/* bring a location from an imported list onto this phone, unless this phone has it or removed it */
+function adoptLoc(c,info){if(!c||!LOC_RE.test(c)||locOf(c)||oldLoc(c))return;ensureLocs();const nm=(info&&info.name)||c;if(info&&info.removed)S.retiredLocs.push({code:c,name:nm});else S.locations.push({code:c,name:nm});}
 const F=(k,l,o)=>({k,l,o});
 const artist=F('artist','Artist'), label=F('label','Record label'), brand=F('brand','Brand'), model=F('model','Model'), year=F('year','Year'), serial=F('serial','Serial number'), size=F('size','Size'), material=F('material','Material');
 const T={
@@ -2937,8 +2963,8 @@ let tab='all', search='', draft=null, lastSaved=null, addingX=false, addingCat=f
 
 function newDraft(keep){
  const w=S.worker?S.worker.letter:'D';
- const d={id:null,sku:null,cat:'',sub:'',origin:S.lastOrigin||'BB',worker:w,title:'',price:'',cond:'',qty:1,locB:S.lastOrigin||'BB',loc:'',cols:[],notes:'',status:'photo',statusSet:false,photos:[],fields:{},extra:[],history:[],isNew:true,dirty:false};
- if(keep){for(const k of ['cat','sub','origin','locB','loc'])d[k]=keep[k];d.cols=[...keep.cols];}
+ const d={id:null,sku:null,cat:'',sub:'',origin:okLoc(S.lastOrigin),worker:w,title:'',price:'',cond:'',qty:1,locB:okLoc(S.lastOrigin),loc:'',cols:[],notes:'',status:'photo',statusSet:false,photos:[],fields:{},extra:[],history:[],isNew:true,dirty:false};
+ if(keep){for(const k of ['cat','sub','origin','locB','loc'])d[k]=keep[k];d.locB=d.origin=okLoc(keep.locB);d.cols=[...keep.cols];}
  return d;
 }
 function go(s){if(screen==='scan'&&s!=='scan')scanStop();if(mic.listening)stopMic();closeMic();mic.typeKey=null;screen=s;addingX=addingCat=addingSub=addingCol=addingSt=false;adm=null;render(true);}
@@ -3090,8 +3116,8 @@ function vEdit(){
   </div>
 
   <div class="section">
-   <div class="label">BUILDING</div>
-   ${chipRow('locb',Object.entries(BLDG),d.locB)}
+   <div class="label">LOCATION</div>
+   ${chipRow('locb',locChips(d.locB),d.locB)}
    ${textField('loc','Shelf, bin or box',d.loc,false,'e.g. Bin 4, top shelf')}
   </div>
 
@@ -3151,7 +3177,7 @@ function codePreview(which){
 
 function vSaved(){
  const i=lastSaved;
- const keep=[catLabel(i),BLDG[i.locB],i.loc].filter(Boolean).join(', ');
+ const keep=[catLabel(i),locName(i.locB),i.loc].filter(Boolean).join(', ');
  return `${header('Saved')}
  <div class="stack">
   <div class="big-ok">Saved</div>
@@ -3273,10 +3299,17 @@ function admName(a){
  if(a.kind==='sub'){const x=(S.customSubs[a.cat]||[]).find(x=>x.code===a.code);return x?x.name:'';}
  if(a.kind==='st'){const x=(S.customStatuses||[]).find(x=>x.code===a.code);return x?x.name:'';}
  if(a.kind==='col')return a.code;
+ if(a.kind==='loc'){const l=locOf(a.code);return l?l.name:'';}
  return '';
 }
 function admEditor(label,ph){
  return `<div class="field"><span>${esc(label)}</span><div class="inline"><input type="text" autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-adm" name="inv-adm" data-key="adm" data-speak="${esc(label)}" value="${esc(newText.adm||'')}" placeholder="${esc(ph||'')}"><button class="btn primary" data-act="admok">Save</button></div><button class="btn quiet" data-act="admno">Cancel</button></div>`;
+}
+function locEditor(){
+ return `<div class="field"><span>Name of the location</span><input type="text" autocomplete="off" autocapitalize="sentences" spellcheck="true" id="f-adm" name="inv-adm" data-key="adm" data-speak="Name of the location" value="${esc(newText.adm||'')}" placeholder="e.g. Storage unit"></div>
+ <div class="field"><span>Short code for labels</span><div class="inline"><input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" id="f-loccode" name="inv-loccode" data-key="loccode" value="${esc(newText.loccode||'')}" placeholder="Empty: the app picks one" maxlength="3"><button class="btn primary" data-act="admok">Save</button></div>
+ <p class="hint">1 to 3 letters or numbers, starting with a letter. The code goes into new labels, like MED-REC-<b>BB</b>-D-0001. The name can be changed later; the code can't.</p>
+ <button class="btn quiet" data-act="admno">Cancel</button></div>`;
 }
 function isAdm(mode,kind,cat,code){return adm&&adm.mode===mode&&adm.kind===kind&&(adm.cat||'')===(cat||'')&&(code===undefined||adm.code===code);}
 function admRow(kind,cat,code,name,showCode){
@@ -3387,6 +3420,13 @@ function vAdmin(){
    <p class="hint">Pick the report page (the file ending in .html) that came from “Send inventory list”. You see what it will add before anything changes. Then their items and tags open on this phone too. Importing the same list again changes nothing. A newer change to an item replaces an older one.</p>
   </div>
   <div class="section">
+   <div class="label">LOCATIONS</div>
+   <p class="hint">Where items are kept. Rename or remove any of them, the two the app starts with too, and add as many as you need.</p>
+   ${locs().map(l=>admRow('loc','',l.code,l.name,true)).join('')}
+   ${(S.retiredLocs||[]).length?`<p class="builtin">Removed: ${S.retiredLocs.map(l=>esc(l.name)+' ('+esc(l.code)+')').join(', ')}. To bring one back, add it again with the same code.</p>`:''}
+   ${isAdm('add','loc','')?locEditor():`<button class="btn quiet" data-act="admadd" data-kind="loc" data-cat="">+ Add location</button>`}
+  </div>
+  <div class="section">
    <div class="label">CATEGORIES AND SUBCATEGORIES</div>
    ${cats}
    ${admAdd('cat','','Name of the new category','e.g. Tools','+ Add custom category')}
@@ -3424,7 +3464,7 @@ function vAdmin(){
   </div>
   <div class="section">
    <div class="label">ABOUT THIS APP</div>
-   <p><b>Version: Test 020</b></p>
+   <p><b>Version: Test 021</b></p>
    <a class="btn" href="release-notes.html"><span class="stackbtn">What's new<small>Every change, newest first</small></span></a>
    <p>Everything you add is saved on this phone and works without internet. Use “Send inventory list” to send a copy off the phone.</p>
    <p class="hint">Photos and talking work once the phone allows the camera and microphone. Google Lens opens from the share menu.</p>
@@ -3445,6 +3485,18 @@ function admSave(){
  }else if(a.kind==='st'){
   if(a.mode==='add'){if(statuses().some(x=>x[1].toLowerCase()===n.toLowerCase())){toast('That status is already there');return;}addStatus(n);}
   else{const x=(S.customStatuses||[]).find(x=>x.code===a.code);if(x)x.name=n;}
+ }else if(a.kind==='loc'){
+  ensureLocs();
+  const twin=S.locations.find(l=>l.name.toLowerCase()===n.toLowerCase()&&l.code!==a.code);
+  if(twin){toast('There is already a location called '+twin.name);return;}
+  if(a.mode==='add'){
+   let c=(newText.loccode||'').trim().toUpperCase();if(!c)c=locCode(n);
+   if(!LOC_RE.test(c)){toast('The code is 1 to 3 letters or numbers, starting with a letter.');return;}
+   const used=locOf(c);if(used){toast(c+' is already the code for '+used.name+'. Pick another code.');return;}
+   S.retiredLocs=S.retiredLocs.filter(x=>x.code!==c);S.locations.push({code:c,name:n.slice(0,40)});
+   const k=itemsAt(c);toast('Added '+n+' ('+c+')'+(k?'. '+k+(k===1?' item labeled '+c+' shows here.':' items labeled '+c+' show here.'):''));
+  }else{const l=S.locations.find(x=>x.code===a.code);if(l)l.name=n.slice(0,40);}
+  newText.loccode='';
  }else if(a.kind==='col'){
   if(a.mode==='add'){if(!S.collections.includes(n))S.collections.push(n);}
   else if(n!==a.code){
@@ -3471,6 +3523,14 @@ function admRemove(kind,cat,code){
   if(n){toast(n+(n===1?' item has':' items have')+' this status. Change '+(n===1?'it':'them')+' first.');return;}
   const x=(S.customStatuses||[]).find(x=>x.code===code);
   confirmSheet('Remove the status '+(x?x.name:code)+'?','Remove it',()=>{S.customStatuses=(S.customStatuses||[]).filter(y=>y.code!==code);if(tab===code)tab='all';persist();render();},true);
+ }else if(kind==='loc'){
+  const l=locOf(code);if(!l)return;
+  if(locs().length<2){toast('Keep at least one location. Add another before you remove this one.');return;}
+  const n=itemsAt(code),one=n===1;
+  confirmSheet('Remove the location '+l.name+' ('+code+')?'+(n?' '+n+(one?' item is':' items are')+' kept there or labeled '+code+'. '+(one?'It keeps ':'They keep ')+code+' in '+(one?'its label':'their labels')+' and '+(one?'shows':'show')+' as “'+l.name+' ('+code+', removed)” until you use Change label.':''),'Remove it',()=>{
+   ensureLocs();S.locations=S.locations.filter(x=>x.code!==code);
+   S.retiredLocs=S.retiredLocs.filter(x=>x.code!==code).concat([{code,name:l.name}]);
+   if(S.lastOrigin===code)S.lastOrigin=firstLoc();persist();render();},true);
  }else if(kind==='col'){
   const its=S.items.filter(i=>(i.cols||[]).includes(code));
   confirmSheet('Remove the collection '+code+'?'+(its.length?' It comes off '+its.length+(its.length===1?' item.':' items.'):''),'Remove it',()=>{
@@ -3491,19 +3551,19 @@ async function reportPrint(){
  if(!rs.textContent){const css=(($('#bundleTpl').content.querySelector('style')||{}).textContent||'').split('/*rp*/')[1]||'';
   rs.textContent=css.split('/*/rp*/')[0].split('.rp{').join('#printArea .rp{').split('.rp ').join('#printArea .rp ')+
    '@media print{#printArea.rep{overflow:visible!important;width:auto!important;height:auto!important;break-after:auto!important;page-break-after:auto!important}}';}
- const BN={BB:'Barn (BB)',SB:'Sales building (SB)'},w=b.worker,MAX=4;
+ const BN=c=>{const l=(b.locations||[]).find(x=>x.code===c);return l?l.name+' ('+c+(l.removed?', removed':'')+')':(c||'');},w=b.worker,MAX=4;
  const when=t=>new Date(t).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
  const day=t=>new Date(t).toLocaleDateString([],{year:'numeric',month:'short',day:'numeric'});
  const row=(k,v)=>v||v===0?'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>':'';
  const from=day(b.range.from),to=day(b.range.to);
- const head='<h1>'+esc('Inventory list '+b.listName)+'</h1><div class="rpm"><span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+w.letter)+'</span><span><b>'+esc(b.count)+'</b> item'+(b.count===1?'':'s')+'</span><span><b>'+esc(b.photoCount)+'</b> photo'+(b.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc(b.buildings.map(x=>BN[x]||x).join(', '))+'</span><span>App '+esc(b.appVersion)+'</span></div>';
+ const head='<h1>'+esc('Inventory list '+b.listName)+'</h1><div class="rpm"><span>'+esc(w.name?'Made by '+w.name+' ('+w.letter+')':'Worker '+w.letter)+'</span><span><b>'+esc(b.count)+'</b> item'+(b.count===1?'':'s')+'</span><span><b>'+esc(b.photoCount)+'</b> photo'+(b.photoCount===1?'':'s')+'</span><span>'+esc(from===to?from:from+' to '+to)+'</span><span>'+esc(b.buildings.map(x=>BN(x)).join(', '))+'</span><span>App '+esc(b.appVersion)+'</span></div>';
  const body=b.items.map((i,n)=>{const p=items[n].photos||[],sh=p.slice(0,MAX);
   const ph=sh.length?sh.map(x=>'<img src="'+esc(safeImg(x.thumb||x.full))+'" alt="">').join('')+(p.length>MAX?'<div class="more">+'+(p.length-MAX)+' more photo'+(p.length-MAX===1?'':'s')+'</div>':''):'<div class="none">No photo</div>';
   const det=Object.entries(i.fields||{}).filter(([,v])=>v).concat((i.extra||[]).filter(x=>x.value).map(x=>[x.label,x.value]));
-  const kept=(BN[i.locB]||i.locB||'')+(i.loc?', '+i.loc:'');
+  const kept=BN(i.locB)+(i.loc?', '+i.loc:'');
   return '<div class="rpi"><div class="rpp'+(sh.length>1?' many':'')+'">'+ph+'</div><div class="rpx"><p class="t">'+esc(i.title||'(no name yet)')+'</p><span class="sku">'+esc(i.sku)+'</span><dl>'+
    row('Kind',[i.catName,i.subName].filter(Boolean).join(' › '))+row('Status',i.statusLabel)+row('Condition',i.cond)+row('How many',i.qty)+row('Price',i.price?fmtPrice(i.price):'')+
-   row('Made in',BN[i.origin]||i.origin)+row('Kept at',kept)+row('Collections',(i.cols||[]).join(', '))+
+   row('Made in',BN(i.origin))+row('Kept at',kept)+row('Collections',(i.cols||[]).join(', '))+
    det.map(d=>row(d[0],d[1])).join('')+row('Notes',i.notes)+row('Earlier labels',(i.prevSkus||[]).join(', '))+row('Updated',when(i.updatedAt))+
    '<div class="id">ID '+esc(i.id)+'</div></dl></div></div>';}).join('');
  $('#pageStyle').textContent='@page{margin:12mm}';
@@ -3563,10 +3623,12 @@ function bundleOf(items,opt){
    catName:c?c.name:'',subName:s?s.name:'',statusLabel:st?st[1]:i.status,createdAt:isoT(i.created),updatedAt:isoT(i.updated)});
   delete o.isNew;delete o.dirty;delete o.statusSet;if(!opt.backup)delete o.imp;return o;});
  const times=items.flatMap(i=>[i.created,i.updated]).filter(okTime);if(!times.length)times.push(now);
- return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:opt.name||listName(true),app:'store-inventory',appVersion:'test-020',
+ return {schemaVersion:1,kind:'store-inventory-bundle',bundleId:ulid(now),listName:opt.name||listName(true),app:'store-inventory',appVersion:'test-021',
   worker:{letter:w.letter,name:w.name},createdAt:new Date(now).toISOString(),
   range:{from:isoT(Math.min(...times)),to:isoT(Math.max(...times))},
-  buildings:[...new Set(items.map(i=>i.origin).filter(Boolean))],count:items.length,photoCount:pc,csv:csvOf(items),items:its};
+  buildings:[...new Set(items.map(i=>i.origin).filter(Boolean))],
+  locations:[...new Set(items.flatMap(i=>[i.origin,i.locB]).filter(c=>c&&(locOf(c)||oldLoc(c))))].map(c=>locOf(c)?{code:c,name:locOf(c).name}:{code:c,name:oldLoc(c).name,removed:true}),
+  count:items.length,photoCount:pc,csv:csvOf(items),items:its};
 }
 function bundleHtml(b){
  const tpl=$('#bundleTpl').innerHTML;
@@ -3690,14 +3752,14 @@ function factsHtml(it){
  const st=statusOf(it.status);
  const det=Object.entries(it.fields||{}).filter(([,v])=>v).map(([k,v])=>{const f=template(it).find(x=>x.k===k);return [f?f.l:k,v];}).concat((it.extra||[]).filter(x=>x.value).map(x=>[x.label,x.value]));
  return `<dl class="facts">${row('Kind',catLabel(it))}${row('Status',st?st[1]:'')}${row('Condition',it.cond)}${row('How many',it.qty)}${row('Price',it.price?fmtPrice(it.price):'')}
-  ${row('Kept at',[BLDG[it.locB]||it.locB,it.loc].filter(Boolean).join(', '))}${row('Collections',(it.cols||[]).join(', '))}${det.map(d=>row(d[0],d[1])).join('')}${row('Notes',it.notes)}</dl>`;
+  ${row('Kept at',[locName(it.locB),it.loc].filter(Boolean).join(', '))}${row('Collections',(it.cols||[]).join(', '))}${det.map(d=>row(d[0],d[1])).join('')}${row('Notes',it.notes)}</dl>`;
 }
 function maker(it){return (it.history&&it.history[0]&&it.history[0].w)||it.worker;}
 function recordHtml(it){
  return `<div class="section"><details class="rec"><summary>Item record</summary>
    <div class="stack" style="gap:8px">
     <div><div class="label">Permanent ID</div><div class="mono">${esc(it.id)}</div></div>
-    <div><div class="label">Made</div><div>${esc(fmtTime(ulidTime(it.id)))} by ${esc(maker(it))}, in ${esc(BLDG[(it.prevSkus&&it.prevSkus.length?(it.prevSkus[0].split('-')[2]):it.origin)]||it.origin)}</div></div>
+    <div><div class="label">Made</div><div>${esc(fmtTime(ulidTime(it.id)))} by ${esc(maker(it))}, in ${esc(locName(it.prevSkus&&it.prevSkus.length?(it.prevSkus[0].split('-')[2]):it.origin)||it.origin)}</div></div>
     ${(it.prevSkus||[]).length?`<div><div class="label">Earlier labels</div><div class="mono">${it.prevSkus.map(esc).join('<br>')}</div></div>`:''}
     <div><div class="label">History</div><div class="hist">${(it.history||[]).slice().reverse().map(h=>`<div>${esc(fmtTime(h.t))} · ${esc(h.w)} · ${esc(h.what)}</div>`).join('')}</div></div>
    </div></details></div>`;
@@ -3745,7 +3807,7 @@ function vScanMiss(){
 }
 
 /* ---------- change label ----------
- The permanent ID never changes. The label (SKU) is reissued from the item's kind, the building it is in now
+ The permanent ID never changes. The label (SKU) is reissued from the item's kind, the location it is in now
  and the worker making the change. The old label goes into the item's history and its list of earlier labels. */
 function relabelSheet(){
  const it=S.items.find(i=>i.id===rl.id);if(!it){closeSheet();return;}
@@ -3757,10 +3819,10 @@ function relabelSheet(){
  const s=$('#sheet');s.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-labelledby="rlh">
   <h2 id="rlh">Change label</h2>
   <div><div class="label">LABEL NOW</div><div class="skuline">${esc(it.sku)}</div></div>
-  <div class="field"><span>Where is it now?</span>${chipRow('rlb',Object.entries(BLDG),rl.b)}</div>
+  <div class="field"><span>Where is it now?</span>${chipRow('rlb',locs().map(l=>[l.code,locName(l.code)]),rl.b)}</div>
   <div><div class="label">LABELED BY</div><div>${esc(workerName())}</div></div>
   <div class="tag"><span class="hole"></span><span><span class="sub">${same?'This is already its label':'New label'}</span><br><span class="sku">${esc(nxt)}</span></span></div>
-  <div class="explain"><div><b>Permanent ID:</b> the item's identity. It never changes. The QR code holds it, so the item's tag keeps opening this item.</div><div><b>Label (SKU):</b> the item's address: kind, building and who labeled it. Give it a new label when the item moves.</div></div>
+  <div class="explain"><div><b>Permanent ID:</b> the item's identity. It never changes. The QR code holds it, so the item's tag keeps opening this item.</div><div><b>Label (SKU):</b> the item's address: kind, location and who labeled it. Give it a new label when the item moves.</div></div>
   <button class="btn huge primary" data-act="rlok"${same?' disabled':''}>Give it the new label</button>
   <button class="btn" data-act="sheetno">Go back</button></div>`;
  s.hidden=false;
@@ -3772,7 +3834,7 @@ function doRelabel(){
  const n=(S.counters[k]||0)+1;S.counters[k]=n;
  it.origin=rl.b;it.locB=rl.b;it.worker=w;it.sku=k+'-'+String(n).padStart(4,'0');
  if(old)it.prevSkus=(it.prevSkus||[]).concat([old]);
- touchItem(it,'Label changed from '+old+' to '+it.sku+' (now in '+(BLDG[rl.b]||rl.b)+')');
+ touchItem(it,'Label changed from '+old+' to '+it.sku+' (now in '+locName(rl.b)+')');
  persist();
  if(draft&&draft.id===it.id)draft=Object.assign(clone(it),{isNew:false,dirty:false,statusSet:true});
  render();
@@ -3816,9 +3878,9 @@ async function fromBundle(x,keepImp){
  const extra=(Array.isArray(x.extra)?x.extra:[]).slice(0,40).filter(e=>e&&e.label).map(e=>({label:str(e.label,80),value:str(e.value,1000)}));
  const history=(Array.isArray(x.history)?x.history:[]).slice(-200).filter(h=>h&&okTime(h.t)).map(h=>({t:h.t,w:str(h.w,3),what:str(h.what,300)}));
  const updated=time(x.updated,x.updatedAt)||born;
- const it={id:x.id,sku:str(x.sku,40),cat:code(x.cat,/^[A-Z0-9]{2,4}$/,'OTH'),sub:code(x.sub,/^([A-Z0-9]{2,4})?$/,''),origin:code(x.origin,/^[A-Z]{1,3}$/,'BB'),
+ const it={id:x.id,sku:str(x.sku,40),cat:code(x.cat,/^[A-Z0-9]{2,4}$/,'OTH'),sub:code(x.sub,/^([A-Z0-9]{2,4})?$/,''),origin:code(x.origin,LOC_RE,firstLoc()),
   worker:code(x.worker,/^[A-Z]$/,'X'),title:str(x.title,300),price:str(x.price,30),cond:str(x.cond,40),qty:Math.max(1,Math.min(99999,parseInt(x.qty,10)||1)),
-  locB:code(x.locB,/^[A-Z]{1,3}$/,'BB'),loc:str(x.loc,200),cols:(Array.isArray(x.cols)?x.cols:[]).slice(0,30).map(c=>str(c,80)).filter(Boolean),notes:str(x.notes,5000),
+  locB:code(x.locB,LOC_RE,firstLoc()),loc:str(x.loc,200),cols:(Array.isArray(x.cols)?x.cols:[]).slice(0,30).map(c=>str(c,80)).filter(Boolean),notes:str(x.notes,5000),
   status:str(x.status,20),statusLabel:str(x.statusLabel,60),catName:str(x.catName,60),subName:str(x.subName,60),
   photos,fields,extra,created:time(x.created,x.createdAt)||born,updated,history,
   prevSkus:(Array.isArray(x.prevSkus)?x.prevSkus:[]).slice(0,50).map(v=>str(v,40))};
@@ -3853,6 +3915,16 @@ function restoreSettings(st){
  for(const x of arr(st.customStatuses).slice(0,100)){const code=str(x&&x.code,12),name=str(x&&x.name,60).trim();
   if(!/^c[a-z0-9]{1,11}$/.test(code)||!name||statusOf(code)||statuses().some(s=>s[1].toLowerCase()===name.toLowerCase()))continue;
   S.customStatuses.push({code,name});}
+ /* locations: a phone whose list was never changed takes the backup's list as it is; otherwise the backup's are added */
+ const bl=arr(st.locations).slice(0,100).map(locValid).filter(Boolean),br=arr(st.retiredLocs).slice(0,200).map(locValid).filter(Boolean);
+ if(bl.length){
+  if(!Array.isArray(S.locations)||!S.locations.length){const seen=new Set();S.locations=bl.filter(l=>!seen.has(l.code)&&seen.add(l.code));S.retiredLocs=(S.retiredLocs||[]).filter(r=>!locOf(r.code));
+   for(const l of br)if(!locOf(l.code)&&!oldLoc(l.code))S.retiredLocs.push(l);
+   for(const d of DEFAULT_LOCS)if(!locOf(d.code)&&!oldLoc(d.code))S.retiredLocs.push(clone(d));}
+  else for(const l of bl)if(!locOf(l.code)&&!oldLoc(l.code))S.locations.push(l);
+ }
+ S.retiredLocs=S.retiredLocs||[];
+ for(const l of br)if(!locOf(l.code)&&!oldLoc(l.code))S.retiredLocs.push(l);
  for(const c of arr(st.collections).slice(0,500)){const n=str(c,80);if(n&&!S.collections.includes(n))S.collections.push(n);}
  if(st.counters&&typeof st.counters==='object')for(const k of Object.keys(st.counters).slice(0,5000)){const n=st.counters[k];
   if(/^[A-Z0-9-]{1,40}$/.test(k)&&Number.isInteger(n)&&n>0&&n<=99999&&!(S.counters[k]>=n))S.counters[k]=n;}
@@ -3875,7 +3947,7 @@ async function readList(f){
 }
 /* works out what an import would do, without changing anything on the phone */
 async function planImport(files){
- const P={backup:false,lists:[],items:[],same:0,bad:0,notOurs:0,settings:null,newCats:[],newSts:[],newCols:[],words:0,mine:0};
+ const P={backup:false,lists:[],items:[],same:0,bad:0,notOurs:0,settings:null,newCats:[],newSts:[],newCols:[],newLocs:[],locNames:new Map(),words:0,mine:0};
  const now=Date.now(),byId=new Map();
  for(const f of files){
   const b=await readList(f);
@@ -3884,6 +3956,7 @@ async function planImport(files){
   if(isB){P.backup=true;if(!P.settings&&b.settings&&typeof b.settings==='object')P.settings=b.settings;}
   const who=b.worker&&(b.worker.name||b.worker.letter)?String(b.worker.name||'Worker '+b.worker.letter).slice(0,40):'another phone';
   const list=String(b.listName||'').slice(0,40);
+  for(const l of (Array.isArray(b.locations)?b.locations:[]).slice(0,200)){const v=locValid(l);if(v&&!P.locNames.has(v.code))P.locNames.set(v.code,{name:v.name,removed:!!l.removed});}
   P.lists.push({who,list,backup:isB,made:okTime(Date.parse(b.createdAt))?Date.parse(b.createdAt):null});
   for(const x of b.items.slice(0,5000)){
    let it=null;try{it=await fromBundle(x,isB);}catch(e){}
@@ -3909,6 +3982,10 @@ async function planImport(files){
   const sp=statusPlan(it);if(sp.name)sts.set(sp.name.toLowerCase(),sp.name);
   for(const c of it.cols)if(!S.collections.includes(c))cols.add(c);
  }
+ const locsN=new Map(),gone=new Set((Array.isArray(st.retiredLocs)?st.retiredLocs:[]).map(locValid).filter(Boolean).map(l=>l.code));
+ for(const l of (Array.isArray(st.locations)?st.locations:[]).slice(0,100)){const v=locValid(l);if(v&&!locOf(v.code)&&!oldLoc(v.code))locsN.set(v.code,v.name+' ('+v.code+')');}
+ for(const {it} of P.items)for(const c of [it.origin,it.locB]){if(!c||locOf(c)||oldLoc(c)||locsN.has(c)||gone.has(c))continue;const n=P.locNames.get(c);if(n&&n.removed)continue;locsN.set(c,(n?n.name:c)+' ('+c+')');}
+ P.newLocs=[...locsN.values()];
  P.newCats=[...cats.values()];P.newSts=[...sts.values()];P.newCols=[...cols];
  if(Array.isArray(st.tagCodes)){const have=new Set((S.tagCodes||[]).map(w=>w.code));P.words=st.tagCodes.filter(w=>w&&typeof w.code==='string'&&w.code.trim().length>=4&&!have.has(w.code)).length;}
  return P;
@@ -3928,6 +4005,7 @@ function previewSheet(P){
  if(upd)sum.push(`<li><b>${upd}</b> item${upd===1?'':'s'} on this phone will be replaced by a newer copy</li>`);
  if(P.same)sum.push(`<li>${P.same} already on this phone. ${P.same===1?'It stays':'They stay'} as ${P.same===1?'it is':'they are'}.</li>`);
  if(P.bad)sum.push(`<li>${P.bad} could not be read and will be left out</li>`);
+ if(P.newLocs.length)sum.push(namesLine(P.newLocs.length===1?'New location':'New locations',P.newLocs));
  if(P.newCats.length)sum.push(namesLine(P.newCats.length===1?'New category':'New categories',P.newCats));
  if(P.newSts.length)sum.push(namesLine(P.newSts.length===1?'New status':'New statuses',P.newSts));
  if(P.newCols.length)sum.push(namesLine(P.newCols.length===1?'New collection':'New collections',P.newCols));
@@ -3953,7 +4031,7 @@ async function importFiles(files){
   infoSheet(files.length>1?'Reading the files…':'Reading the file…','',' ');
   const P=await planImport(files);
   if(!P.lists.length){infoSheet("That file isn't an inventory list from this app.",'Pick the report page (the file ending in .html) that came from “Send inventory list”, or a backup from “Back up everything”.');return;}
-  if(!P.items.length&&!(P.backup&&(P.newCats.length||P.newSts.length||P.newCols.length||P.words))){
+  if(!P.items.length&&!(P.backup&&(P.newCats.length||P.newSts.length||P.newCols.length||P.newLocs.length||P.words))){
    const parts=[];if(P.same)parts.push(P.same+' already up to date');if(P.bad)parts.push(P.bad+' could not be read');
    infoSheet(P.backup?'Nothing new in this backup':'Nothing new in this list',esc(fromLine(P)+' '+(parts.join(', ')||'It had no items')+'.'));return;}
   previewSheet(P);
@@ -3966,7 +4044,7 @@ function applyImport(P){
  for(const {it} of P.items){
   const i=S.items.findIndex(o=>o.id===it.id);
   if(i>=0&&S.items[i].updated>=it.updated){same++;continue;}
-  adopt(it);
+  adopt(it);for(const c of [it.origin,it.locB])adoptLoc(c,P.locNames.get(c));
   if(i>=0){S.items[i]=it;updated++;}else{S.items.push(it);added++;}
  }
  persist();
@@ -3996,7 +4074,7 @@ function backupOf(k){
  const name='backup-'+P.date+(n>1?'-part-'+(k+1)+'-of-'+n:'');
  const b=bundleOf(S.items.filter(i=>ids.has(i.id)),{backup:true,name});
  b.kind='store-inventory-backup';b.backupId=P.id;b.part={n:k+1,of:n};
- b.settings={customCats:S.customCats,customSubs:S.customSubs,customStatuses:S.customStatuses||[],collections:S.collections,counters:S.counters,tagCodes:S.tagCodes||[],listSeq:S.listSeq||0,theme:S.theme||''};
+ b.settings={locations:locs(),retiredLocs:S.retiredLocs||[],customCats:S.customCats,customSubs:S.customSubs,customStatuses:S.customStatuses||[],collections:S.collections,counters:S.counters,tagCodes:S.tagCodes||[],listSeq:S.listSeq||0,theme:S.theme||''};
  return b;
 }
 function vBackup(){
@@ -4056,7 +4134,7 @@ document.addEventListener('click',e=>{
   case 'itemback':go(itemFrom==='scan'||itemFrom==='scanmiss'||itemFrom==='item'?'home':itemFrom);break;
   case 'itemedit':{const it=S.items.find(i=>i.id===itemId);if(!it)break;draft=Object.assign(clone(it),{isNew:false,dirty:false,statusSet:true});go('edit');break;}
   case 'relabel':{if(screen==='edit'&&draft&&draft.dirty){toast('Tap Save first, then change the label.');break;}
-   const it=S.items.find(x=>x.id===b.dataset.id);if(!it)break;rl={id:it.id,b:it.locB||it.origin||'BB'};relabelSheet();break;}
+   const it=S.items.find(x=>x.id===b.dataset.id);if(!it)break;rl={id:it.id,b:okLoc(it.locB||it.origin)};relabelSheet();break;}
   case 'rlb':if(rl){rl.b=v;relabelSheet();}break;
   case 'rlok':doRelabel();break;
   case 'import':closeSheet();$('#impIn').click();break;
@@ -4109,7 +4187,7 @@ document.addEventListener('click',e=>{
   case 'repdone':repState='';go('admin');break;
   case 'repretry':flushReports().then(r=>{toast(r==='sent'?'Sent. Thank you!':r==='refused'?"It didn't send. The app will try again later.":'The phone is offline. It will send when it\'s back online.');render();});break;
   case 'theme':S.theme=v;applyTheme();persist();render();break;
-  case 'admadd':adm={mode:'add',kind:b.dataset.kind,cat:b.dataset.cat||''};newText.adm='';render();setTimeout(()=>{const el=$('#f-adm');if(el)el.focus();},50);break;
+  case 'admadd':adm={mode:'add',kind:b.dataset.kind,cat:b.dataset.cat||''};newText.adm='';newText.loccode='';render();setTimeout(()=>{const el=$('#f-adm');if(el)el.focus();},50);break;
   case 'admren':adm={mode:'ren',kind:b.dataset.kind,cat:b.dataset.cat||'',code:b.dataset.code};newText.adm=admName(adm);render();setTimeout(()=>{const el=$('#f-adm');if(el){el.focus();caretEnd(el);}},50);break;
   case 'admno':adm=null;closeMic();render();break;
   case 'admok':admSave();break;
@@ -4188,6 +4266,7 @@ document.addEventListener('input',e=>{
   const tmp=document.createElement('div');tmp.innerHTML=vHome();const nr=tmp.querySelector('.rows');if(rows&&nr)rows.replaceWith(nr);const h2=document.querySelector('#app h2'),nh=tmp.querySelector('h2');if(h2&&nh)h2.replaceWith(nh);window.scrollTo(0,y);return;}
  if(k==='letter'){const L=val.toUpperCase().replace(/[^A-Z]/g,'').slice(0,1);el.value=L;if(L){S.worker={name:L==='D'?'Dad':L==='J'?'Joshua':'Worker '+L,letter:L};persist();}return;}
  if(k==='newcat'||k==='newsub'){newText[k]=val;const p=$('#codePrev');if(p)p.innerHTML=codePreview(k);return;}
+ if(k==='loccode'){const v=val.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);if(v!==val)el.value=v;newText.loccode=v;return;}
  if(k==='newcol'||k==='newx'||k==='newst'||k==='adm'||k==='rep'||k==='tagcode'){newText[k]=val;return;}
  if(k==='repname'){repName=val;return;}
  if(!draft)return;
@@ -4202,7 +4281,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(e.key!=='Enter')return;const k=e.target.dataset&&e.target.dataset.key;
- const map={newcat:'addcatok',newsub:'addsubok',newcol:'addcolok',newx:'addxok',newst:'addstok',adm:'admok',tagcode:'tagcodeok'};
+ const map={newcat:'addcatok',newsub:'addsubok',newcol:'addcolok',newx:'addxok',newst:'addstok',adm:'admok',loccode:'admok',tagcode:'tagcodeok'};
  if(map[k]){e.preventDefault();const b=document.querySelector('[data-act="'+map[k]+'"]');if(b)b.click();}
 });
 
@@ -4230,7 +4309,7 @@ function closeMic(){const el=fieldEl();if(el)el.classList.remove('talking');mic.
 function SR(){return window.SpeechRecognition||window.webkitSpeechRecognition;}
 /* iPhone notes: talking needs Siri turned on, and Apple has said it may not work in home screen apps at all.
    Safari on iPhone also ends a talking session on its own after a pause, so we start it again while the person is still talking. */
-const TALK_KEY='store-inventory-talk-crash',APPV='test-020';
+const TALK_KEY='store-inventory-talk-crash',APPV='test-021';
 function talkBroken(){try{return localStorage.getItem(TALK_KEY)===APPV;}catch(e){return false;}}
 function talkMark(on){try{if(on)sessionStorage.setItem(TALK_KEY,'1');else sessionStorage.removeItem(TALK_KEY);}catch(e){}}
 /* If the app reloaded while talking was starting (seen on some iPhones), switch talking off until the next version. */
